@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}금리 두 개로 이자 차이 계산하기 | 내 이자{% endblock %}
+{% block description %}AI에게 들은 금리와 직접 확인한 금리를 넣으면 예금, 적금, 전세대출 이자가 얼마나 달라지는지 계산합니다.{% endblock %}
+{% block main %}
+<h1>들은 금리를<br>직접 넣어 보기</h1>
+
+{% if result %}
+<section class="slip">
+  <p>{{ "이자가 똑같습니다" if result.gap == 0 else "이자 차이" }}</p>
+  {% if result.gap != 0 %}<p class="gap">{{ result.gap | abs | won }}</p>
+  <p>확인한 금리로 계산하면 {{ "내는" if kind == "loan" else "받는" }} 이자가 {{ "더 많습니다" if result.gap > 0 else "더 적습니다" }}.</p>{% endif %}
+  <dl>
+    <div><dt>AI가 말한 <b>{{ ai_rate }}%</b></dt><dd>{{ result.ai | won }}</dd></div>
+    <div><dt>확인한 <b>{{ checked_rate }}%</b></dt><dd>{{ result.checked | won }}</dd></div>
+  </dl>
+</section>
+{% endif %}
+
+{% if errors %}<ul class="errors" role="alert">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+
+<form action="/calc" method="get">
+  <fieldset><legend>무엇을 알아보나요?</legend>
+  {% for key, item in kinds.items() %}
+    <label class="pick"><input type="radio" name="kind" value="{{ key }}" {{ "checked" if key == kind }}> {{ item[0] }}</label>
+  {% endfor %}
+  </fieldset>
+  <label>금액 (적금은 매달 넣는 금액)<span><input name="amount" inputmode="numeric" value="{{ amount }}" required> 원</span></label>
+  <label>기간<span><input name="months" inputmode="numeric" value="{{ months }}" required> 개월</span></label>
+  <label>AI가 말한 금리<span><input name="ai_rate" inputmode="decimal" value="{{ ai_rate }}" required> %</span></label>
+  <label>직접 확인한 금리<span><input name="checked_rate" inputmode="decimal" value="{{ checked_rate }}" required> %</span></label>
+  <button>내 이자 계산하기</button>
+</form>
+
+<section>
+<h2>계산 방법</h2>
+<p>예금과 적금은 단리로 계산하고 세금 15.4%를 뺍니다. 대출은 원금을 그대로 두고 이자만 내는 방식으로 계산합니다.</p>
+</section>
+{% endblock %}

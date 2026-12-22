@@ -1,41 +1,181 @@
 from decimal import Decimal
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from web.app import app
+from web import fss
+from web.app import app, korean_won
+from web.claims import BY_KEY, CLAIMS
+from web.compare import compare
+from web.fss import Disclosure
 from web.interest import deposit_interest, loan_interest, savings_interest
 
 client = TestClient(app)
+D = Decimal
+BUSAN = BY_KEY["deposit", "busan-special"]
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    """테스트가 실제 공시를 부르지 않게 막는다."""
+
+    def blocked(claim):
+        raise fss.Unavailable("test")
+
+    monkeypatch.setattr(fss, "lookup", blocked)
+
+
+def disclose(monkeypatch, found):
+    monkeypatch.setattr(fss, "lookup", lambda claim: found)
+
+
+# 이자 계산
 
 
 def test_interest():
-    assert deposit_interest(10_000_000, Decimal("4.25"), 12) == 359_550
-    assert loan_interest(200_000_000, Decimal("3.65"), 12) == 7_300_000
+    assert deposit_interest(10_000_000, D("4.25"), 12) == 359_550
+    assert loan_interest(200_000_000, D("3.65"), 12) == 7_300_000
     # 월 10만 원, 12개월, 연 4%: 세전 26,000원
-    assert savings_interest(100_000, Decimal("4"), 12) == 21_996
+    assert savings_interest(100_000, D("4"), 12) == 21_996
 
 
-def test_home_shows_example_with_source():
+def test_korean_won():
+    assert korean_won(10_000_000) == "1,000만 원"
+    assert korean_won(200_000_000) == "2억 원"
+    assert korean_won(123_450_000) == "1억 2,345만 원"
+    assert korean_won(1_234_567) == "1,234,567원"
+
+
+# 비교
+
+
+def test_deposit_gap_is_ai_rate_against_base_rate():
+    r = compare(BUSAN, 10_000_000, Disclosure("202612", D("2.1"), D("4.2")))
+    assert (r.ai, r.low, r.gap_low) == (355_320, 177_660, 177_660)
+    assert r.verdict == "공시 최고금리와 같음"
+
+
+def test_amount_is_capped_at_product_limit():
+    r = compare(BY_KEY["savings", "yegaram-pink"], 1_000_000, Disclosure("202612", D("4"), D("15"), limit=300_000))
+    assert r.capped and r.amount == 300_000
+
+
+def test_loan_gap_is_a_range():
+    r = compare(BY_KEY["loan", "hana"], 200_000_000, Disclosure("202612", D("4.95"), D("5.17")))
+    assert (r.gap_low, r.gap_high) == (1_820_000, 2_260_000)
+    assert r.verdict == "공시 평균과 다름"
+
+
+def test_lowest_loan_rate_is_not_called_wrong():
+    r = compare(BY_KEY["loan", "nonghyup"], 200_000_000, Disclosure("202612", D("4.58"), D("5.04")))
+    assert r.verdict == "최저금리라 공시 평균보다 낮음"
+
+
+def test_claim_addresses_are_unique():
+    assert len(BY_KEY) == len(CLAIMS)
+
+
+# 공시 조회
+
+
+def fake_api(monkeypatch, payload):
+    monkeypatch.undo()
+    monkeypatch.setenv("FSS_API_KEY", "secret-key")
+
+    def get(url, params, timeout):
+        return httpx.Response(200, json={"result": payload})
+
+    monkeypatch.setattr(httpx, "get", get)
+
+
+def option(**kw):
+    return {"fin_prdt_cd": BUSAN.code, "save_trm": "12", "intr_rate_type_nm": "단리", "intr_rate": 2.1, "intr_rate2": 4.2} | kw
+
+
+def test_lookup_uses_twelve_month_simple_rate(monkeypatch):
+    product = {"fin_co_no": BUSAN.company, "fin_prdt_cd": BUSAN.code, "dcls_month": "202612", "spcl_cnd": "조건", "max_limit": None}
+    options = [option(save_trm="6", intr_rate=1.7), option(intr_rate_type_nm="복리", intr_rate=9), option()]
+    fake_api(monkeypatch, {"err_cd": "000", "baseList": [product], "optionList": options})
+    found = fss.lookup(BUSAN)
+    assert (found.low, found.high, found.conditions) == (D("2.1"), D("4.2"), "조건")
+
+
+def test_lookup_returns_none_when_product_is_gone(monkeypatch):
+    fake_api(monkeypatch, {"err_cd": "000", "baseList": [], "optionList": []})
+    assert fss.lookup(BUSAN) is None
+
+
+def test_lookup_failure_does_not_leak_key(monkeypatch):
+    fake_api(monkeypatch, {"err_cd": "010"})
+    with pytest.raises(fss.Unavailable) as e:
+        fss.lookup(BUSAN)
+    assert "secret-key" not in str(e.value)
+
+
+# 화면
+
+
+def test_home_shows_gap_and_sources(monkeypatch):
+    disclose(monkeypatch, Disclosure("202612", D("2.1"), D("4.2"), "신규고객 1.40%p"))
     r = client.get("/")
     assert r.status_code == 200
-    assert "2,280,000원" in r.text
-    assert "출처: GenRank.com" in r.text
+    for text in ("177,660원", "신규고객 1.40%p", "출처: GenRank.com", "금융상품통합비교공시시스템(금융감독원) 금융회사 상품정보"):
+        assert text in r.text
 
 
-def test_input_changes_result():
-    r = client.get("/?kind=deposit&amount=10,000,000&months=12&ai_rate=4.25&checked_rate=4.05")
-    assert "16,920원" in r.text
-    assert "더 적습니다" in r.text
-    assert "농협은행" not in r.text
+@pytest.mark.parametrize("claim", CLAIMS, ids=lambda c: c.slug)
+def test_every_product_page_works_without_disclosure(claim):
+    r = client.get(f"/{claim.kind}/{claim.slug}/1000000")
+    assert r.status_code == 200
+    assert "공시를 불러오지 못했습니다" in r.text
 
 
-@pytest.mark.parametrize("q", ["amount=abc", "amount=0", "amount=NaN", "months=1.5", "ai_rate=101", "ai_rate="])
-def test_bad_input_is_explained(q):
-    r = client.get(f"/?{q}")
+def test_missing_product_in_disclosure_is_explained(monkeypatch):
+    disclose(monkeypatch, None)
+    assert "공시에서 확인 안 됨" in client.get("/deposit/busan-special/1000000").text
+
+
+def test_form_moves_to_product_address():
+    r = client.get("/go?product=loan/hana&amount=200,000,000", follow_redirects=False)
+    assert r.headers["location"] == "/loan/hana/200000000"
+
+
+@pytest.mark.parametrize("amount", ["abc", "0", "-1", "NaN", "1.5", "99999999999"])
+def test_bad_amount_is_explained(amount):
+    r = client.get("/go", params={"product": "deposit/busan-special", "amount": amount})
     assert r.status_code == 422
     assert "적어 주세요" in r.text
 
 
-def test_input_is_escaped():
-    assert "<script>" not in client.get("/", params={"amount": "<script>"}).text
+def test_unknown_product_is_404():
+    assert client.get("/deposit/none/1000").status_code == 404
+
+
+def test_health_is_not_shadowed_by_product_address():
+    assert client.get("/health").json() == {"ok": True}
+
+
+def test_disclosure_text_is_escaped(monkeypatch):
+    disclose(monkeypatch, Disclosure("202612", D("2.1"), D("4.2"), "<script>x</script>"))
+    assert "<script>" not in client.get("/").text
+
+
+# 직접 계산
+
+
+def test_calculator_input_changes_result():
+    r = client.get("/calc?kind=deposit&amount=10,000,000&months=12&ai_rate=4.25&checked_rate=4.05")
+    assert "16,920원" in r.text
+    assert "더 적습니다" in r.text
+
+
+@pytest.mark.parametrize("q", ["amount=abc", "amount=0", "amount=NaN", "months=1.5", "ai_rate=101", "ai_rate="])
+def test_calculator_bad_input_is_explained(q):
+    r = client.get(f"/calc?{q}")
+    assert r.status_code == 422
+    assert "적어 주세요" in r.text
+
+
+def test_calculator_input_is_escaped():
+    assert "<script>" not in client.get("/calc", params={"amount": "<script>"}).text

@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% set loan = claim.kind == "loan" %}
+{% set who = claim.models | join(", ") %}
+{% set money = ("매달 " if claim.kind == "savings" else "") ~ (r.amount | kwon) %}
+{% block title %}{% if path == "/" %}내 이자: AI가 말한 금리, 나도 받을 수 있을까{% else %}{{ claim.title }} {{ money }}, AI가 말한 {{ claim.rate | rate }}와 이자 차이 | 내 이자{% endif %}{% endblock %}
+{% block description %}{% if path == "/" %}{{ super() }}{% else %}AI가 말한 {{ claim.title }} {{ claim.rate_label }} {{ claim.rate | rate }}를 금융감독원 공시와 견주고, {{ money }} 기준 1년 이자 차이를 계산합니다.{% endif %}{% endblock %}
+
+{% block main %}
+{% if path == "/" %}
+<h1>AI가 말한 금리,<br>나도 받을 수 있을까?</h1>
+{% else %}
+<h1>{{ claim.title }}</h1>
+{% endif %}
+
+<section class="slip">
+  {% if path == "/" %}<p class="eyebrow">예: <a href="/{{ claim.kind }}/{{ claim.slug }}/{{ r.amount }}">{{ claim.title }}</a></p>{% endif %}
+  <p>{{ money }}{{ "을 빌리면" if loan else ("씩 1년 넣으면" if claim.kind == "savings" else "을 1년 맡기면") }}</p>
+
+  {% if found and loan %}
+    {% if r.gap_low > 0 %}
+    <p class="gap">{{ r.gap_low | won }}</p>
+    <p>공시 평균금리로 빌리면 AI 말보다 1년 이자를 <strong>이만큼 더</strong> 냅니다.{% if r.gap_high != r.gap_low %} 상품에 따라 {{ r.gap_high | won }}까지 차이 납니다.{% endif %}</p>
+    {% else %}
+    <p class="gap plain">AI 말과 비슷합니다</p>
+    {% endif %}
+  {% elif found %}
+    {% if r.gap_low > 0 %}
+    <p class="gap">{{ r.gap_low | won }}</p>
+    <p>기본금리로만 받으면 AI 말보다 이자를 <strong>이만큼 덜</strong> 받습니다.</p>
+    {% elif r.gap_low == 0 %}
+    <p class="gap plain">차이가 없습니다</p>
+    <p>AI가 말한 금리가 공시 기본금리와 같습니다.</p>
+    {% else %}
+    <p class="gap plain">{{ -r.gap_low | won }}</p>
+    <p>기본금리로만 받아도 AI 말보다 이자를 이만큼 더 받습니다.</p>
+    {% endif %}
+  {% elif failed %}
+    <p class="gap plain">공시를 불러오지 못했습니다</p>
+    <p>금융감독원 응답이 없어 AI가 말한 금리만 계산했습니다. 잠시 뒤 새로고침해 주세요.</p>
+  {% else %}
+    <p class="gap plain">공시에서 확인 안 됨</p>
+    <p>이번 달 금융감독원 공시에서 이 상품을 찾지 못했습니다. 판매가 끝났거나 이름이 바뀌었을 수 있습니다.</p>
+  {% endif %}
+
+  <dl>
+    <div><dt>AI가 말한 {{ claim.rate_label }} <b>{{ claim.rate | rate }}</b></dt><dd>{{ r.ai | won }}</dd></div>
+    {% if found and loan %}
+    <div><dt>공시 평균 중 낮은 상품 <b>{{ found.low | rate }}</b></dt><dd>{{ r.low | won }}</dd></div>
+    {% if found.high != found.low %}<div><dt>공시 평균 중 높은 상품 <b>{{ found.high | rate }}</b></dt><dd>{{ r.high | won }}</dd></div>{% endif %}
+    {% elif found %}
+    {% if found.high != found.low %}<div><dt>공시 최고금리 <b>{{ found.high | rate }}</b></dt><dd>{{ r.high | won }}</dd></div>{% endif %}
+    <div class="mine"><dt>공시 기본금리 <b>{{ found.low | rate }}</b></dt><dd>{{ r.low | won }}</dd></div>
+    {% endif %}
+  </dl>
+  {% if r.capped %}<p class="note">이 상품은 {{ money }}까지만 넣을 수 있어 그 금액으로 계산했습니다.</p>{% endif %}
+  <p class="note">{{ who }} 답변. {% if found %}{{ r.verdict }}({{ found.month[:4] }}년 {{ found.month[4:] | int }}월 공시). {% endif %}<a href="{{ claim.source }}">출처: GenRank.com</a></p>
+</section>
+
+<section>
+  <h2>내 금액으로 바꿔 보기</h2>
+  {% if error %}<p class="errors" role="alert" id="amount-error">{{ error }}</p>{% endif %}
+  <form action="/go" method="get">
+    <label>AI가 말한 상품
+      <select name="product">
+      {% for key, item in kinds.items() %}
+        <optgroup label="{{ item[0] }}">
+        {% for c in claims if c.kind == key %}<option value="{{ c.kind }}/{{ c.slug }}"{{ " selected" if c == claim }}>{{ c.title }}</option>
+        {% endfor %}
+        </optgroup>
+      {% endfor %}
+      </select>
+    </label>
+    <label>금액 (적금은 매달 넣을 금액)<span><input name="amount" inputmode="numeric" value="{{ typed }}" required{% if error %} aria-invalid="true" aria-describedby="amount-error"{% endif %}> 원</span></label>
+    <button>이자 차이 보기</button>
+  </form>
+</section>
+
+{% if found and loan %}
+<section>
+  <h2>왜 다른가요?</h2>
+  {% if claim.rate_label == "최저금리" %}
+  <p>AI가 말한 {{ claim.rate | rate }}는 가장 좋은 조건일 때의 최저금리입니다. 여기서는 이 은행에서 실제로 빌린 사람들의 평균금리와 견줬습니다.</p>
+  {% else %}
+  <p>AI는 이전 달에 나온 은행 전체 평균을 말했고, 여기서는 이번 달 상품별 평균과 견줬습니다. 시점과 집계 기준이 달라 생긴 차이도 들어 있습니다.</p>
+  {% endif %}
+</section>
+{% elif found and found.high != found.low %}
+<section>
+  <h2>{{ found.high | rate }}를 받으려면</h2>
+  <p>은행이 공시한 우대조건입니다. 조건을 얼마나 채우는지에 따라 실제 금리가 달라집니다.</p>
+  <blockquote>{{ found.conditions or "공시에 우대조건이 적혀 있지 않습니다." }}</blockquote>
+  {% if found.member %}<p class="note">가입 대상: {{ found.member }}</p>{% endif %}
+</section>
+{% endif %}
+
+<section>
+  <h2>AI가 말한 다른 금리</h2>
+  <ul class="list">
+  {% for c in claims if c != claim %}
+    <li><a href="/{{ c.kind }}/{{ c.slug }}/{{ default_amount[c.kind] }}"><span>{{ c.title }}</span><b>{{ c.rate | rate }}</b></a></li>
+  {% endfor %}
+  </ul>
+</section>
+
+<section>
+  <h2>계산 방법</h2>
+  {% if loan %}
+  <p>원금은 그대로 두고 이자만 내는 만기일시상환으로 1년 이자를 계산합니다. 보증료는 넣지 않았습니다.</p>
+  {% else %}
+  <p>12개월 단리로 계산하고 이자에서 세금 15.4%를 뺍니다.</p>
+  {% endif %}
+  <p>공시 금리는 저장하지 않고 화면을 열 때마다 <a href="https://finlife.fss.or.kr/">금융감독원 금융상품한눈에</a>에서 가져옵니다.</p>
+</section>
+{% endblock %}
