@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+.pytest_cache/
+.vercel/
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+# GenRank 원본 답변은 재배포하지 않는다
+data/
+.claude/

@@ -1,0 +1,26 @@
+:root { --paper: #f6f4ec; --ink: #1d2a24; --rule: #b9bfae; --stamp: #b3321f; --field: #fffefa; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.6 "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; word-break: keep-all; }
+header, main { max-width: 34rem; margin: 0 auto; padding: 1rem 1.25rem; }
+header a { color: inherit; font-weight: 700; text-decoration: none; }
+h1 { font-size: clamp(1.75rem, 8vw, 2.5rem); line-height: 1.25; letter-spacing: -.03em; margin: .5rem 0 1.5rem; }
+h2 { font-size: 1.1rem; }
+a { color: inherit; }
+.slip { border-top: 2px solid var(--ink); border-bottom: 2px solid var(--ink); padding: 1rem 0; margin-bottom: 2rem; }
+.slip p { margin: 0; }
+.gap { color: var(--stamp); font-size: clamp(2.2rem, 11vw, 3.4rem); font-weight: 800; line-height: 1.2; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+dl { margin: 1rem 0 0; }
+dl div { display: flex; justify-content: space-between; gap: 1rem; border-top: 1px dashed var(--rule); padding: .5rem 0; }
+dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.slip .note { margin-top: .75rem; font-size: .875rem; }
+form { display: grid; gap: 1.1rem; }
+fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
+legend, form > label { font-weight: 600; }
+.pick { font-weight: 400; padding: .5rem 0; }
+form > label span { display: flex; align-items: center; gap: .5rem; font-weight: 400; }
+input:not([type=radio]) { width: 100%; min-width: 0; font: inherit; padding: .7rem .75rem; border: 1px solid var(--ink); border-radius: 2px; background: var(--field); color: inherit; }
+input[type=radio] { accent-color: var(--stamp); width: 1.1rem; height: 1.1rem; }
+button { font: inherit; font-weight: 700; padding: .9rem; border: 0; border-radius: 2px; background: var(--ink); color: var(--paper); cursor: pointer; }
+:focus-visible { outline: 3px solid var(--stamp); outline-offset: 2px; }
+.errors { border: 2px solid var(--stamp); padding: .75rem 1rem .75rem 2rem; }
+.how { margin-top: 2.5rem; font-size: .95rem; }
