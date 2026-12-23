@@ -273,3 +273,15 @@ def test_client_script_guards_submit_and_note_grouping():
     js = client.get("/static/fan.js").text
     for text in ("공시 확인 중", "pageshow", "largest <= 500000 ? 1"):
         assert text in js
+
+
+# 오만 원권 안내
+
+
+def test_small_interest_is_not_shown_as_zero_notes():
+    # 100만 원, 4.20% 예금의 세후 이자는 35,532원이다.
+    text = client.get("/deposit/busan-special/1000000").text
+    assert "오만 원권 한 장보다 적은 <strong>35,532원</strong>" in text
+    assert ">0장<" not in text
+    assert "오만 원권 <strong>7장</strong>" in client.get("/deposit/busan-special/10000000").text
+    assert "오만 원권 한 장보다 적은 " in client.get("/static/fan.js").text

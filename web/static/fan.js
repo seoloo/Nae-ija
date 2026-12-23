@@ -164,12 +164,17 @@ function draw(first = false) {
   }
   const countLabel = document.querySelector("#note-count");
   const count = document.createElement("strong");
-  count.textContent = Math.floor(total / 50000).toLocaleString("ko-KR") + "장";
-  countLabel.replaceChildren("오만 원권 ", count);
-  if (total % 50000) {
-    const remainder = document.createElement("strong");
-    remainder.textContent = won(total % 50000);
-    countLabel.append(" + ", remainder);
+  if (total < 50000) {
+    count.textContent = won(total);
+    countLabel.replaceChildren("오만 원권 한 장보다 적은 ", count);
+  } else {
+    count.textContent = Math.floor(total / 50000).toLocaleString("ko-KR") + "장";
+    countLabel.replaceChildren("오만 원권 ", count);
+    if (total % 50000) {
+      const remainder = document.createElement("strong");
+      remainder.textContent = won(total % 50000);
+      countLabel.append(" + ", remainder);
+    }
   }
   if (groupSize > 1) countLabel.append(" · 그림 1개는 " + groupSize.toLocaleString("ko-KR") + "장 묶음");
   document.querySelectorAll("[data-scenario]").forEach(b => {
