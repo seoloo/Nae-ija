@@ -6,6 +6,8 @@
 import logging
 import os
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 import re
@@ -62,7 +64,35 @@ def _fetch_page(claim: Claim, page: int = 1) -> dict:
     return result
 
 
+_shared: ContextVar[dict | None] = ContextVar("fss_shared", default=None)
+
+
+@contextmanager
+def shared():
+    """이 블록 안에서는 같은 권역·회사·종류를 한 번만 조회한다. 블록을 벗어나면 결과를 버린다."""
+    token = _shared.set({})
+    try:
+        yield
+    finally:
+        _shared.reset(token)
+
+
 def _fetch(claim: Claim) -> dict:
+    memo = _shared.get()
+    if memo is None:
+        return _fetch_all(claim)
+    key = (claim.kind, claim.group, claim.company)
+    if key not in memo:
+        try:
+            memo[key] = _fetch_all(claim)
+        except Unavailable as e:
+            memo[key] = e
+    if isinstance(memo[key], Unavailable):
+        raise memo[key]
+    return memo[key]
+
+
+def _fetch_all(claim: Claim) -> dict:
     first = _fetch_page(claim)
     try:
         pages = int(first.get("max_page_no") or 1)

@@ -11,6 +11,7 @@ from web.claims import Claim
 from web.compare import Comparison, compare
 from web.fss import Disclosure
 
+MAX_LOOKUPS = 12  # 동시에 조회하는 수
 FAILED = "공시를 불러오지 못해 견주지 못했습니다"
 MISSING = "공시에서 확인 안 됨"
 
@@ -46,8 +47,18 @@ def rows(catalog: genrank.Catalog, amounts: dict[str, int], loan: bool = True) -
     claims = [c for c in catalog.claims if c.origin == catalog.origin and (loan or c.kind != "loan")]
     if not claims:
         return []
-    with ThreadPoolExecutor(max_workers=len(claims)) as pool:
-        return list(pool.map(lambda c: _row(c, amounts[c.kind]), claims))
+    # 같은 은행·종류는 한 번만 조회한다.
+    banks: dict[tuple, list[Claim]] = {}
+    for claim in claims:
+        banks.setdefault((claim.kind, claim.group, claim.company), []).append(claim)
+
+    def look(group: list[Claim]) -> list[Row]:
+        with fss.shared():
+            return [_row(c, amounts[c.kind]) for c in group]
+
+    with ThreadPoolExecutor(max_workers=min(MAX_LOOKUPS, len(banks))) as pool:
+        done = {(row.claim.kind, row.claim.slug): row for group in pool.map(look, banks.values()) for row in group}
+    return [done[c.kind, c.slug] for c in claims]
 
 
 def period(catalog: genrank.Catalog) -> str:
