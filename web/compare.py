@@ -48,5 +48,5 @@ def compare(claim: Claim, amount: int, found: Disclosure | None) -> Comparison:
     if claim.kind == "loan":
         gap_low, gap_high = low - ai, high - ai
     else:
-        gap_low = gap_high = ai - low
+        gap_low, gap_high = ai - low, ai - high
     return Comparison(used, used < amount, ai, low, high, gap_low, gap_high, _verdict(claim, found))

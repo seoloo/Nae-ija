@@ -3,12 +3,12 @@ from pathlib import Path
 
 import httpx
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from web import fss
-from web.claims import BY_KEY, CLAIMS, WEEK, Claim
+from web import fss, genrank
+from web.claims import WEEK, Claim
 from web.compare import compare
 from web.interest import deposit_interest, loan_interest, savings_interest
 
@@ -39,9 +39,9 @@ def korean_won(n: int) -> str:
 
 
 templates.env.filters["won"] = lambda n: f"{n:,}원"
-templates.env.filters["rate"] = lambda r: f"{r:.2f}%"
+templates.env.filters["rate"] = lambda r: f"{r:.{max(2, -r.normalize().as_tuple().exponent)}f}%"
 templates.env.filters["kwon"] = korean_won
-templates.env.globals.update(site=SITE, week=WEEK, kinds=KINDS, claims=CLAIMS, default_amount=DEFAULT_AMOUNT)
+templates.env.globals.update(site=SITE, week=WEEK, kinds=KINDS, default_amount=DEFAULT_AMOUNT)
 
 
 def _number(text: str, low: str, high: str) -> Decimal | None:
@@ -59,12 +59,25 @@ def _amount(text: str) -> int | None:
     return None if value is None or value % 1 else int(value)
 
 
-def _compare_page(request: Request, claim: Claim, amount: int, path: str, error: str = "", typed: str = ""):
+def _compare_page(request: Request, catalog: genrank.Catalog, claim: Claim, amount: int, path: str, error: str = "", typed: str = ""):
     found, failed = None, False
     try:
         found = fss.lookup(claim)
     except fss.Unavailable:
         failed = True
+    r = compare(claim, amount, found)
+    visual = {
+        "ai": r.ai,
+        "low": r.low if found else r.ai,
+        "high": r.high if found else r.ai,
+        "lowRate": str(found.low if found else claim.rate),
+        "highRate": str(found.high if found else claim.rate),
+        "kind": claim.kind,
+        "title": claim.title,
+        "amount": r.amount,
+        "aiRate": str(claim.rate),
+        "checked": found is not None,
+    }
     return templates.TemplateResponse(
         request,
         "compare.html",
@@ -73,7 +86,11 @@ def _compare_page(request: Request, claim: Claim, amount: int, path: str, error:
             "typed": typed or f"{amount:,}",
             "found": found,
             "failed": failed,
-            "r": compare(claim, amount, found),
+            "r": r,
+            "catalog": catalog,
+            "claims": catalog.claims,
+            "week": catalog.week,
+            "visual": visual,
             "path": path,
             "error": error,
         },
@@ -83,20 +100,23 @@ def _compare_page(request: Request, claim: Claim, amount: int, path: str, error:
 
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):
-    claim = CLAIMS[0]
-    return _compare_page(request, claim, DEFAULT_AMOUNT[claim.kind], "/")
+    catalog = genrank.get_catalog()
+    claim = catalog.claims[0]
+    return _compare_page(request, catalog, claim, DEFAULT_AMOUNT[claim.kind], "/")
 
 
 @app.get("/go")
 def go(request: Request, product: str = "", amount: str = ""):
     """입력 폼을 상품과 금액이 담긴 고유 주소로 옮긴다."""
-    claim = BY_KEY.get(tuple(product.split("/", 1)))
+    catalog = genrank.get_catalog()
+    key = product.split("/", 1)
+    claim = catalog.find(*key) if len(key) == 2 else None
     if claim is None:
         return RedirectResponse("/", status_code=303)
     value = _amount(amount)
     if value is None:
         return _compare_page(
-            request, claim, DEFAULT_AMOUNT[claim.kind], f"/{claim.kind}/{claim.slug}/{DEFAULT_AMOUNT[claim.kind]}", AMOUNT_ERROR, amount
+            request, catalog, claim, DEFAULT_AMOUNT[claim.kind], f"/{claim.kind}/{claim.slug}/{DEFAULT_AMOUNT[claim.kind]}", AMOUNT_ERROR, amount
         )
     return RedirectResponse(f"/{claim.kind}/{claim.slug}/{value}", status_code=303)
 
@@ -154,13 +174,28 @@ def health():
     return {"ok": True}
 
 
+@app.get("/robots.txt", response_class=PlainTextResponse)
+def robots():
+    return f"User-agent: *\nAllow: /\nDisallow: /go\nDisallow: /health\nSitemap: {SITE}/sitemap.xml\n"
+
+
+@app.get("/sitemap.xml")
+def sitemap():
+    catalog = genrank.get_catalog()
+    paths = ["/", "/calc"] + [f"/{c.kind}/{c.slug}/{DEFAULT_AMOUNT[c.kind]}" for c in catalog.claims]
+    xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(
+        f"<url><loc>{SITE}{path}</loc></url>" for path in paths
+    ) + "</urlset>"
+    return Response(xml, media_type="application/xml")
+
+
 @app.get("/health/fss")
 def health_fss():
     """배포한 서버에서 금융감독원 API까지 닿는지만 본다. 키는 쓰지 않는다."""
     try:
         r = httpx.get(FSS_PROBE, params={"topFinGrpNo": "020000", "pageNo": 1}, timeout=8)
         code = r.json()["result"]["err_cd"]
-    except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
+    except (httpx.HTTPError, ValueError, KeyError, TypeError, ImportError) as e:
         return {"reachable": False, "error": type(e).__name__}
     return {"reachable": True, "err_cd": code}
 
@@ -168,11 +203,12 @@ def health_fss():
 # 고정 주소보다 뒤에 두어야 /health/fss 같은 주소를 가로채지 않는다.
 @app.get("/{kind}/{slug}/{amount}", response_class=HTMLResponse)
 def product(request: Request, kind: str, slug: str, amount: str):
-    claim = BY_KEY.get((kind, slug))
+    catalog = genrank.get_catalog()
+    claim = catalog.find(kind, slug)
     if claim is None:
         return templates.TemplateResponse(request, "missing.html", {"path": "/"}, status_code=404)
     value = _amount(amount)
     if value is None:
         base = DEFAULT_AMOUNT[kind]
-        return _compare_page(request, claim, base, f"/{kind}/{slug}/{base}", AMOUNT_ERROR, amount)
-    return _compare_page(request, claim, value, f"/{kind}/{slug}/{value}")
+        return _compare_page(request, catalog, claim, base, f"/{kind}/{slug}/{base}", AMOUNT_ERROR, amount)
+    return _compare_page(request, catalog, claim, value, f"/{kind}/{slug}/{value}")

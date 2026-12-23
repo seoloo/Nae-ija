@@ -6,7 +6,8 @@
 import logging
 import os
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
+import re
 
 import httpx
 
@@ -37,41 +38,76 @@ class Disclosure:
     limit: int | None = None
 
 
-def _fetch(claim: Claim) -> dict:
+def _fetch_page(claim: Claim, page: int = 1) -> dict:
     params = {
         "auth": os.environ.get("FSS_API_KEY", ""),
         "topFinGrpNo": claim.group,
         "financeCd": claim.company,
-        "pageNo": 1,
+        "pageNo": page,
     }
     if not params["auth"]:
         raise Unavailable("인증키 없음")
     try:
         r = httpx.get(f"{BASE}/{SERVICES[claim.kind]}.json", params=params, timeout=6)
+        if r.status_code != 200:
+            raise Unavailable("공시 응답 실패")
         result = r.json()["result"]
         code = result["err_cd"]
-    except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
+    except (httpx.HTTPError, ValueError, KeyError, TypeError, ImportError) as e:
         raise Unavailable(type(e).__name__) from None
     if code != "000":
-        raise Unavailable(f"err_cd {code}")
+        raise Unavailable("공시 조회 실패")
     return result
 
 
+def _fetch(claim: Claim) -> dict:
+    first = _fetch_page(claim)
+    try:
+        pages = int(first.get("max_page_no") or 1)
+        if not 1 <= pages <= 30:
+            raise Unavailable("공시 페이지 수 확인 불가")
+        base, options = list(first["baseList"]), list(first["optionList"])
+        for page in range(2, pages + 1):
+            result = _fetch_page(claim, page)
+            base.extend(result["baseList"])
+            options.extend(result["optionList"])
+        return {"baseList": base, "optionList": options}
+    except (KeyError, ValueError, TypeError):
+        raise Unavailable("공시 응답 형식") from None
+
+
 def _rate(value) -> Decimal | None:
-    return None if value is None else Decimal(str(value))
+    try:
+        rate = Decimal(str(value))
+        return rate if rate.is_finite() and 0 <= rate <= 100 else None
+    except (InvalidOperation, ValueError, TypeError):
+        return None
 
 
 def lookup(claim: Claim) -> Disclosure | None:
     """공시에서 상품을 찾는다. 조회는 됐지만 상품이 없으면 None."""
     result = _fetch(claim)
+    try:
+        return _lookup(claim, result)
+    except (KeyError, TypeError, ValueError, AttributeError):
+        raise Unavailable("공시 응답 형식") from None
+
+
+def _lookup(claim: Claim, result: dict) -> Disclosure | None:
     products = {
         p["fin_prdt_cd"]: p
         for p in result["baseList"]
         if p["fin_co_no"] == claim.company and (not claim.code or p["fin_prdt_cd"] == claim.code)
     }
-    options = [o for o in result["optionList"] if o["fin_prdt_cd"] in products]
     if not products:
         return None
+    month = max(p["dcls_month"] for p in products.values())
+    if not re.fullmatch(r"\d{4}(0[1-9]|1[0-2])", month):
+        raise Unavailable("공시 기준 월 확인 불가")
+    products = {key: p for key, p in products.items() if p["dcls_month"] == month}
+    options = [o for o in result["optionList"] if o["fin_prdt_cd"] in products
+               and o.get("fin_co_no", claim.company) == claim.company
+               and o.get("dcls_month", month) == month]
     product = next(iter(products.values()))
 
     if claim.kind == "loan":
@@ -80,20 +116,28 @@ def lookup(claim: Claim) -> Disclosure | None:
             for o in options
             if o["rpay_type_nm"].startswith("만기일시") and o["lend_rate_avg"]
         ]
+        rates = [rate for rate in rates if rate is not None]
         if not rates:
             return None
-        return Disclosure(product["dcls_month"], min(rates), max(rates))
+        return Disclosure(month, min(rates), max(rates))
 
     # 화면의 계산이 12개월 단리라서 같은 조건의 금리만 쓴다.
     for o in options:
         if str(o["save_trm"]) == "12" and o["intr_rate_type_nm"] == "단리" and o["intr_rate"] is not None:
             low = _rate(o["intr_rate"])
+            high = _rate(o["intr_rate2"])
+            if low is None or (high is not None and high < low):
+                continue
+            limit = product.get("max_limit")
+            limit = int(limit) if limit is not None else None
+            if limit is not None and limit <= 0:
+                limit = None
             return Disclosure(
-                month=product["dcls_month"],
+                month=month,
                 low=low,
-                high=_rate(o["intr_rate2"]) or low,
+                high=high if high is not None else low,
                 conditions=(product.get("spcl_cnd") or "").strip(),
                 member=(product.get("join_member") or "").strip(),
-                limit=product.get("max_limit"),
+                limit=limit,
             )
     return None

@@ -11,15 +11,21 @@
 <meta property="og:title" content="{{ self.title() }}">
 <meta property="og:description" content="{{ self.description() }}">
 <meta property="og:url" content="{{ site }}{{ path }}">
+<meta property="og:image" content="{{ site }}/static/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="내 이자 — AI가 말한 금리, 내 돈으로 확인하기">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="/static/style.css">
+{% block extra_head %}{% endblock %}
 </head>
-<body>
+<body class="{% block body_class %}{% endblock %}">
 <header><a href="/">내 이자</a><a class="sub" href="/calc">직접 계산하기</a></header>
 <main>
 {% block main %}{% endblock %}
 </main>
 <footer>
-<p>AI 답변 출처: <a href="https://www.genrank.com/ko-kr">GenRank.com</a>, {{ week }} 주 측정.</p>
+<p>AI 답변 출처: <a href="https://www.genrank.com/ko-kr">GenRank.com</a>{% if catalog %}, {{ week }} 주 측정{% endif %}.</p>
 <p>공시 금리는 “금융상품통합비교공시시스템(금융감독원) 금융회사 상품정보”를 사용한 결과입니다.</p>
 <p>상품을 추천하거나 중개하지 않습니다. 실제 금리는 개인 조건과 가입 시점에 따라 달라집니다.</p>
 </footer>

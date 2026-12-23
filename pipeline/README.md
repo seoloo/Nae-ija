@@ -1,6 +1,12 @@
 # pipeline
 
-GenRank API v2에서 금융 질문의 답변을 주 1회 받아 Postgres에 넣는 자리입니다. 아직 구현 전입니다.
+GenRank API v2에서 금융 질문의 답변을 받아 상품·금리·모델·측정 주만 구조화해 스냅샷으로 저장합니다.
 
-- 원본 답변은 재배포하지 않으므로 이 저장소에 커밋하지 않습니다.
-- 일요일(KST)은 API 한도가 낮아 월요일에 수집할 계획입니다.
+```sh
+uv run --env-file .env python -m pipeline.collect
+```
+
+- 웹 서버도 새 측정 주에 자동으로 확인합니다. 같은 주에는 기존 API 스냅샷을 사용합니다.
+- 저장 위치는 기본 `data/genrank-claims.json`(Git 제외)입니다. `GENRANK_SNAPSHOT_PATH`로 변경할 수 있습니다.
+- 원본 답변과 금융감독원 공시 데이터는 저장하지 않습니다.
+- 월요일(KST) 스케줄을 권장합니다. 별도 스케줄러나 Postgres는 아직 연결하지 않았습니다.

@@ -4,7 +4,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from web import fss
+from web import fss, genrank
 from web.app import app, korean_won
 from web.claims import BY_KEY, CLAIMS
 from web.compare import compare
@@ -18,12 +18,13 @@ BUSAN = BY_KEY["deposit", "busan-special"]
 
 @pytest.fixture(autouse=True)
 def no_network(monkeypatch):
-    """테스트가 실제 공시를 부르지 않게 막는다."""
+    """테스트가 실제 API나 로컬 스냅샷에 의존하지 않게 막는다."""
 
     def blocked(claim):
         raise fss.Unavailable("test")
 
     monkeypatch.setattr(fss, "lookup", blocked)
+    monkeypatch.setattr(genrank, "get_catalog", lambda: genrank.MANUAL)
 
 
 def disclose(monkeypatch, found):
@@ -53,6 +54,7 @@ def test_korean_won():
 def test_deposit_gap_is_ai_rate_against_base_rate():
     r = compare(BUSAN, 10_000_000, Disclosure("202612", D("2.1"), D("4.2")))
     assert (r.ai, r.low, r.gap_low) == (355_320, 177_660, 177_660)
+    assert r.gap_high == 0
     assert r.verdict == "공시 최고금리와 같음"
 
 
@@ -154,6 +156,23 @@ def test_unknown_product_is_404():
 
 def test_health_is_not_shadowed_by_product_address():
     assert client.get("/health").json() == {"ok": True}
+
+
+def test_sitemap_and_robots():
+    assert "https://nae-ija.vercel.app/deposit/busan-special/10000000" in client.get("/sitemap.xml").text
+    assert "Sitemap: https://nae-ija.vercel.app/sitemap.xml" in client.get("/robots.txt").text
+
+
+def test_live_catalog_is_rendered_not_manual_rate(monkeypatch):
+    from dataclasses import replace
+    item = replace(BUSAN, rate=D("3.12"), models=("API 테스트 모델",))
+    catalog = genrank.Catalog((item,), "2026-12-20", "api")
+    monkeypatch.setattr(genrank, "get_catalog", lambda: catalog)
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "3.12%" in response.text
+    assert "API 테스트 모델" in response.text
+    assert "이전 AI 기록으로 비교 중" not in response.text
 
 
 def test_disclosure_text_is_escaped(monkeypatch):
