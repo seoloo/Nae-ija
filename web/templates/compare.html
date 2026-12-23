@@ -20,15 +20,17 @@
 </div>
 <section class="input-area" aria-label="내 금액으로 바꿔 보기">
   {% if error %}<p class="errors" role="alert" id="amount-error">{{ error }}</p>{% endif %}
+  <fieldset class="kind-pick" id="kind-pick" hidden>
+    <legend>상품 종류</legend>
+    {% for key, label, items in choices %}<label><input type="radio" name="product-kind" value="{{ key }}" autocomplete="off"{% if key == claim.kind %} checked{% endif %}><span>{{ label }}</span></label>{% endfor %}
+  </fieldset>
   <form action="/go" method="get" class="input-form">
-    <label>AI가 말한 상품
-      <select name="product" id="product">
-        {% for key, item in kinds.items() %}
-          {% if claims | selectattr("kind", "equalto", key) | list %}
-          <optgroup label="{{ item[0] }}">
-            {% for c in claims if c.kind == key %}<option value="{{ c.kind }}/{{ c.slug }}"{% if c == claim %} selected{% endif %}>{{ c.title }}</option>{% endfor %}
+    <label>은행과 상품
+      <select name="product" id="product" autocomplete="off">
+        {% for key, label, items in choices %}
+          <optgroup label="{{ label }}" data-kind="{{ key }}">
+            {% for c in items %}<option value="{{ c.kind }}/{{ c.slug }}"{% if c == claim %} selected{% endif %}>{{ c.title }}{% if catalog.origin != "manual" and c.origin != catalog.origin %} (이전 기록){% endif %}</option>{% endfor %}
           </optgroup>
-          {% endif %}
         {% endfor %}
       </select>
     </label>
@@ -140,19 +142,22 @@
     {% if found %}<a href="https://finlife.fss.or.kr/">공시 원본 확인</a>{% endif %}
   </div>
 </section>
-{% if claims | length > 1 %}
 <section class="other">
   <h2>AI가 말한 다른 금리</h2>
+  {% for key, label, items in choices if key == claim.kind %}
+  {% if items | reject("equalto", claim) | list %}
   <ul class="list">
-  {% for c in claims if c != claim %}
+  {% for c in items if c != claim %}
     <li>
       <a href="/{{ c.kind }}/{{ c.slug }}/{{ default_amount[c.kind] }}"><span>{{ c.title }}</span><b>{{ c.rate | rate }}</b></a>
-      <a class="question" href="{{ c.source }}">GenRank 질문 보기 · {{ c.week }} 주{% if catalog.origin == "api" and c.origin == "manual" %} · 이번 주 미확인{% endif %}</a>
+      <a class="question" href="{{ c.source }}">GenRank 질문 보기 · {{ c.week }} 주</a>
     </li>
   {% endfor %}
   </ul>
+  {% endif %}
+  {% endfor %}
+  <p class="all-week"><a href="/week">이번 주 금리 모두 보기</a></p>
 </section>
-{% endif %}
 <section class="method">
   <h2>계산 방법</h2>
   {% if loan %}

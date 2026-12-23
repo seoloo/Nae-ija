@@ -68,6 +68,23 @@ def _amount(text: str) -> int | None:
     return None if value is None or value % 1 else int(value)
 
 
+def _choices(catalog: genrank.Catalog, viewing: Claim | None = None) -> list[tuple[str, str, list[Claim]]]:
+    """종류별 선택 목록. 이번 주에 확인한 상품만 넣고, 지금 보는 상품은 이전 기록이어도 넣는다."""
+    shown = [c for c in catalog.claims
+             if catalog.origin == "manual" or c.origin == catalog.origin or c == viewing]
+    groups = [(kind, label, sorted((c for c in shown if c.kind == kind), key=lambda c: c.title.casefold()))
+              for kind, (label, _, _) in KINDS.items()]
+    return [group for group in groups if group[2]]
+
+
+def _first(catalog: genrank.Catalog) -> Claim:
+    """첫 화면 상품. 부산은행 특판이 있으면 그것, 없으면 예금의 첫 상품."""
+    current = [c for c in catalog.claims if c.origin == catalog.origin] or list(catalog.claims)
+    busan = next((c for c in current if (c.kind, c.slug) == ("deposit", "busan-special")), None)
+    deposits = sorted((c for c in current if c.kind == "deposit"), key=lambda c: c.title.casefold())
+    return busan or (deposits or current)[0]
+
+
 def _compare_page(request: Request, catalog: genrank.Catalog, claim: Claim, amount: int, path: str, error: str = "", typed: str = ""):
     found, failed = None, False
     try:
@@ -108,7 +125,7 @@ def _compare_page(request: Request, catalog: genrank.Catalog, claim: Claim, amou
             "failed": failed,
             "r": r,
             "catalog": catalog,
-            "claims": catalog.claims,
+            "choices": _choices(catalog, claim),
             "week": claim.week,
             "visual": visual,
             "keep": keep,
@@ -126,7 +143,7 @@ def _compare_page(request: Request, catalog: genrank.Catalog, claim: Claim, amou
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):
     catalog = genrank.get_catalog()
-    claim = catalog.claims[0]
+    claim = _first(catalog)
     return _compare_page(request, catalog, claim, DEFAULT_AMOUNT[claim.kind], "/")
 
 
@@ -402,7 +419,7 @@ def product(request: Request, kind: str, slug: str, amount: str):
     catalog = genrank.get_catalog()
     claim = catalog.find(kind, slug)
     if claim is None:
-        return templates.TemplateResponse(request, "missing.html", {"path": "/", "claims": catalog.claims}, status_code=404)
+        return templates.TemplateResponse(request, "missing.html", {"path": "/", "choices": _choices(catalog)}, status_code=404)
     value = _amount(amount)
     if value is None:
         base = DEFAULT_AMOUNT[kind]

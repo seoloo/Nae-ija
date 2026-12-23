@@ -3,11 +3,13 @@
 {% block main %}
 <h1>찾는 상품이 없습니다</h1>
 <p>주소가 바뀌었거나 아직 다루지 않는 상품입니다.</p>
-<h2>다른 상품 고르기</h2>
+{% for key, label, items in choices %}
+<h2>{{ label }}</h2>
 <ul class="list">
-{% for c in claims %}
-  <li><a href="/{{ c.kind }}/{{ c.slug }}/{{ default_amount[c.kind] }}"><span>{{ c.title }}</span><b>{{ kinds[c.kind][0] }}</b></a></li>
+{% for c in items %}
+  <li><a href="/{{ c.kind }}/{{ c.slug }}/{{ default_amount[c.kind] }}"><span>{{ c.title }}</span></a></li>
 {% endfor %}
 </ul>
+{% endfor %}
 <p><a href="/">첫 화면으로</a></p>
 {% endblock %}

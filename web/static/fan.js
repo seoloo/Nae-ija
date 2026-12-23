@@ -224,6 +224,23 @@ product.addEventListener("change", () => {
     lastKind = kind;
   }
 });
+// 종류를 먼저 고르면 그 종류의 상품만 목록에 둔다. 스크립트가 없으면 종류별로 묶인 전체 목록을 쓴다.
+const kindPick = document.querySelector("#kind-pick");
+const byKind = Object.fromEntries([...product.querySelectorAll("optgroup")]
+  .map(group => [group.dataset.kind, [...group.children]]));
+function showKind(kind) {
+  product.replaceChildren(...byKind[kind]);
+  kindPick.querySelector(`[value="${kind}"]`).checked = true;
+}
+const initial = product.value;
+showKind(data.kind);
+product.value = initial;
+kindPick.hidden = false;
+kindPick.addEventListener("change", e => {
+  showKind(e.target.value);
+  product.selectedIndex = 0;
+  product.dispatchEvent(new Event("change"));
+});
 principal.addEventListener("blur", () => {
   const value = principal.value.replaceAll(",", "").trim();
   if (/^\d{1,11}$/.test(value)) principal.value = Number(value).toLocaleString("ko-KR");

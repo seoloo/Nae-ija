@@ -233,12 +233,15 @@ def test_unconfirmed_product_page_shows_record_week(monkeypatch):
     assert "이번 주 답변에서는 확인되지 않아" not in confirmed
     assert "GenRank API 응답" in confirmed
     assert "GenRank 질문 보기 · 2026-12-27 주" in confirmed
-    assert confirmed.index('value="deposit/busan-special"') < confirmed.index('value="deposit/suhyup-first"')
+    # 이전 기록은 지금 보는 상품일 때만 선택 목록에 넣는다.
+    assert 'value="deposit/suhyup-first"' not in confirmed
+    assert "수협은행 Sh첫만남우대예금 (이전 기록)" in r.text
 
 
 def test_every_rate_has_a_question_link():
     text = plain(client.get("/deposit/busan-special/1000000").text)
-    assert text.count("GenRank 질문 보기 · 2026-12-20 주") == len(CLAIMS)
+    # 다른 금리는 같은 종류만 보여 주고, 보고 있는 상품의 링크가 하나 더 있다.
+    assert text.count("GenRank 질문 보기 · 2026-12-20 주") == sum(c.kind == "deposit" for c in CLAIMS)
     assert "이전 기록" in text
 
 
