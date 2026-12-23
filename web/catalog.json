@@ -1,0 +1,17 @@
+{"claims": [
+  {"kind": "deposit", "slug": "0010358-32e766a4", "bank": "HB저축은행", "product": "e-회전정기예금", "rate": "4.32", "rate_label": "최고금리", "models": ["Naver AI Tab"], "group": "030300", "company": "0010358", "code": "240025", "week": "2026-12-20"},
+  {"kind": "deposit", "slug": "0010463-10d82702", "bank": "안양저축은행", "product": "정기예금", "rate": "4.30", "rate_label": "최고금리", "models": ["Google AI Overviews"], "group": "030300", "company": "0010463", "code": "240001 240002", "week": "2026-12-20"},
+  {"kind": "deposit", "slug": "0010560-6cfa715e", "bank": "참저축은행", "product": "비대면정기예금", "rate": "4.28", "rate_label": "최고금리", "models": ["Google AI Overviews"], "group": "030300", "company": "0010560", "code": "C614003", "week": "2026-12-20"},
+  {"kind": "deposit", "slug": "0011625-ef37b227", "bank": "신한은행", "product": "My플러스 정기예금", "rate": "3.75", "rate_label": "기본금리", "models": ["Google AI Overviews"], "group": "020000", "company": "0011625", "code": "207-0134-16", "week": "2026-12-20"},
+  {"kind": "loan", "slug": "0010001", "bank": "우리은행", "product": "전세대출", "rate": "4.31", "rate_label": "평균금리", "models": ["Google AI Overviews", "Naver AI Tab"], "group": "020000", "company": "0010001", "code": "", "week": "2026-12-20"},
+  {"kind": "loan", "slug": "0010016", "bank": "iM뱅크", "product": "전세대출", "rate": "5.95", "rate_label": "평균금리", "models": ["Naver AI Tab"], "group": "020000", "company": "0010016", "code": "", "week": "2026-12-20"},
+  {"kind": "loan", "slug": "0010017", "bank": "부산은행", "product": "전세대출", "rate": "4.49", "rate_label": "평균금리", "models": ["Naver AI Tab"], "group": "020000", "company": "0010017", "code": "", "week": "2026-12-20"},
+  {"kind": "loan", "slug": "0010019", "bank": "광주은행", "product": "전세대출", "rate": "3.93", "rate_label": "평균금리", "models": ["Naver AI Tab"], "group": "020000", "company": "0010019", "code": "", "week": "2026-12-20"},
+  {"kind": "loan", "slug": "0010020", "bank": "제주은행", "product": "전세대출", "rate": "6.63", "rate_label": "평균금리", "models": ["Naver AI Tab"], "group": "020000", "company": "0010020", "code": "", "week": "2026-12-20"},
+  {"kind": "loan", "slug": "0010927", "bank": "국민은행", "product": "전세대출", "rate": "4.63", "rate_label": "평균금리", "models": ["Naver AI Tab"], "group": "020000", "company": "0010927", "code": "", "week": "2026-12-20"},
+  {"kind": "loan", "slug": "0011625", "bank": "신한은행", "product": "전세대출", "rate": "4.93", "rate_label": "평균금리", "models": ["Naver AI Tab"], "group": "020000", "company": "0011625", "code": "", "week": "2026-12-20"},
+  {"kind": "loan", "slug": "0014674", "bank": "케이뱅크", "product": "전세대출", "rate": "4.61", "rate_label": "평균금리", "models": ["Naver AI Tab"], "group": "020000", "company": "0014674", "code": "", "week": "2026-12-20"},
+  {"kind": "loan", "slug": "0015130", "bank": "카카오뱅크", "product": "전세대출", "rate": "4.56", "rate_label": "평균금리", "models": ["Naver AI Tab"], "group": "020000", "company": "0015130", "code": "", "week": "2026-12-20"},
+  {"kind": "loan", "slug": "0017801", "bank": "토스뱅크", "product": "전세대출", "rate": "4.56", "rate_label": "평균금리", "models": ["Naver AI Tab"], "group": "020000", "company": "0017801", "code": "", "week": "2026-12-20"},
+  {"kind": "savings", "slug": "0010345-8243c45e", "bank": "애큐온저축은행", "product": "처음만난적금", "rate": "6.50", "rate_label": "기본금리", "models": ["GPT-6 Luna"], "group": "030300", "company": "0010345", "code": "HK00103", "week": "2026-12-20"}
+]}

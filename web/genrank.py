@@ -3,7 +3,8 @@
 원문은 메모리에서만 처리하고 캐시는 구조화된 주장만 포함한다.
 공시와 달리 AI 주장은 주 단위로 갱신되므로 매 화면에서 API를 호출하지 않는다.
 """
-from dataclasses import dataclass, replace
+from concurrent.futures import Future, wait
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -23,6 +24,9 @@ from web.claims import BY_KEY, CLAIMS, WEEK, Claim
 API = "https://www.genrank.com/api/v2/questions/results"
 SAVING = "financial-banks-transactional-general"
 LOAN = "financial-loans-transactional-general-2"
+CHECK_SECONDS = 21600  # 확인한 결과를 다시 보지 않는 시간
+RETRY_SECONDS = 900
+SCREEN_SECONDS = 6  # 새 상품을 찾느라 화면이 기다리는 최대 시간
 RATE = re.compile(r"(?<![\d.])([0-9]{1,2}(?:\.[0-9]{1,4})?)\s*%(?!\s*[pP])")
 # 범위, 어림값, 가산폭은 상품의 금리로 읽지 않는다.
 DASH = r"(?:[~～–—〜-]|에서|부터)"
@@ -55,6 +59,9 @@ class Catalog:
     week: str
     origin: str
     stale: bool = False
+    incomplete: bool = False  # 새 상품을 다 찾지 못했다. 다음 확인 때 다시 찾는다.
+    # 새 상품을 찾는 동안만 쓰는 (질문, 모델명, 답변 원문). 캐시와 파일에는 남기지 않는다.
+    answers: tuple[tuple[str, str, str], ...] = field(default=(), compare=False, repr=False)
 
     def find(self, kind: str, slug: str) -> Claim | None:
         return next((c for c in self.claims if (c.kind, c.slug) == (kind, slug)), None)
@@ -69,6 +76,7 @@ _lock = threading.Lock()
 _cached: Catalog | None = None
 _next_check = 0.0
 _last_error: str | None = None
+_job: tuple[str, Future] | None = None  # 새 상품을 찾는 작업의 (측정 주, 결과)
 _logger = logging.getLogger(__name__)
 
 
@@ -234,14 +242,14 @@ def _with_records(confirmed: list[Claim]) -> tuple[Claim, ...]:
     return tuple(confirmed) + tuple(c for c in CLAIMS if (c.kind, c.slug) not in keys)
 
 
-def extract(payload: dict) -> Catalog:
-    """하나 이상의 모델이 동일하게 주장한 값은 모델명을 함께 표시한다."""
+def _answers(payload: dict) -> tuple[str, list[tuple[str, str, str]]]:
+    """응답의 측정 주와 (질문, 모델명, 답변)."""
     results = payload.get("results")
     if not isinstance(results, list):
         raise Unavailable("응답 형식")
     weeks = set()
     seen = set()
-    found = {}
+    answers = []
     for result in results:
         slug = result["question"]["slug"]
         if slug not in (SAVING, LOAN) or slug in seen:
@@ -257,16 +265,24 @@ def extract(payload: dict) -> Catalog:
             answer = response.get("response_text")
             if not isinstance(model, str) or not model or not isinstance(answer, str):
                 continue
-            for claim in CLAIMS:
-                loan = claim.kind == "loan"
-                if loan != (slug == LOAN):
-                    continue
-                value = _answer_claim(set(_claims_in_text(answer, claim)), loan)
-                if value:
-                    found.setdefault(claim.slug, {}).setdefault(value, set()).add(model)
+            answers.append((slug, model, answer))
     if seen != {SAVING, LOAN} or len(weeks) != 1:
         raise Unavailable("측정 주 불일치")
-    week = weeks.pop()
+    return weeks.pop(), answers
+
+
+def extract(payload: dict) -> Catalog:
+    """하나 이상의 모델이 동일하게 주장한 값은 모델명을 함께 표시한다."""
+    week, answers = _answers(payload)
+    found = {}
+    for slug, model, answer in answers:
+        for claim in CLAIMS:
+            loan = claim.kind == "loan"
+            if loan != (slug == LOAN):
+                continue
+            value = _answer_claim(set(_claims_in_text(answer, claim)), loan)
+            if value:
+                found.setdefault(claim.slug, {}).setdefault(value, set()).add(model)
     claims = []
     for item in CLAIMS:
         if item.slug not in found:
@@ -276,7 +292,7 @@ def extract(payload: dict) -> Catalog:
                               week=week, origin="api"))
     if not claims:
         raise Unavailable("확인 가능한 주장 없음")
-    return Catalog(_with_records(claims), week, "api")
+    return Catalog(_with_records(claims), week, "api", answers=tuple(answers))
 
 
 def fetch(key: str) -> Catalog:
@@ -308,11 +324,33 @@ def _expected_week() -> str:
     return (sunday - timedelta(days=7) if today.weekday() == 6 else sunday).isoformat()
 
 
+def _with_extras(catalog: Catalog, extras: tuple[Claim, ...], incomplete: bool) -> Catalog:
+    """이번 주에 찾은 새 상품을 확인한 상품 뒤에 둔다."""
+    base = [c for c in catalog.claims if (c.kind, c.slug) in BY_KEY]
+    claims = ([c for c in base if c.origin == "api"] + list(extras) + [c for c in base if c.origin != "api"])
+    return replace(catalog, claims=tuple(claims), incomplete=incomplete)
+
+
+def _extras(catalog: Catalog | None, week: str) -> tuple[Claim, ...]:
+    """이 주에 찾아 둔 새 상품."""
+    if catalog is None or catalog.week != week:
+        return ()
+    return tuple(c for c in catalog.claims if (c.kind, c.slug) not in BY_KEY)
+
+
 def save(catalog: Catalog, path: Path):
+    from web import discover
+
+    confirmed = [c for c in catalog.claims if c.origin == "api"]
     data = {"week": catalog.week, "stale": catalog.stale, "claims": [
         {"kind": c.kind, "slug": c.slug, "rate": str(c.rate), "rate_label": c.rate_label,
-         "models": list(c.models)} for c in catalog.claims if c.origin == "api"
+         "models": list(c.models)} for c in confirmed if (c.kind, c.slug) in BY_KEY
     ]}
+    extras = [discover.to_row(c) for c in confirmed if (c.kind, c.slug) not in BY_KEY]
+    if extras:
+        data["extras"] = extras
+    if catalog.incomplete:
+        data["incomplete"] = True
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as tmp:
         json.dump(data, tmp, ensure_ascii=False)
@@ -324,6 +362,8 @@ def save(catalog: Catalog, path: Path):
 
 
 def load(path: Path) -> Catalog | None:
+    from web import discover
+
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         week = date.fromisoformat(data["week"]).isoformat()
@@ -337,60 +377,141 @@ def load(path: Path) -> Catalog | None:
                 return None
             claims.append(replace(base, rate=rate, rate_label=row["rate_label"], models=tuple(row["models"]),
                                   week=week, origin="api"))
+        extras = tuple(discover.from_row(row, week, "api") for row in data.get("extras", []))
         if claims:
-            return Catalog(_with_records(claims), week, "api", bool(data.get("stale")))
+            catalog = Catalog(_with_records(claims), week, "api", bool(data.get("stale")))
+            return _with_extras(catalog, extras, bool(data.get("incomplete")))
     except (OSError, ValueError, KeyError, TypeError, ArithmeticError, AttributeError):
         pass
     return None
 
 
+def _keep(path: Path):
+    try:
+        save(_cached, path)
+    except OSError:
+        pass  # 읽기 전용 배포에서도 메모리 캐시는 계속 사용한다.
+
+
+def _start(answers: tuple[tuple[str, str, str], ...], week: str) -> Future:
+    """새 상품 찾기를 뒤에서 시작한다. 화면이 기다리지 않아도 끝까지 진행한다."""
+    from web import discover
+
+    future: Future = Future()
+
+    def run():
+        try:
+            future.set_result(discover.find(answers, week))
+        except Exception as exc:
+            # 답변 원문이나 요청 주소가 남지 않도록 오류 종류만 넘긴다.
+            future.set_result(((), False))
+            _logger.warning("product discovery failed: %s", type(exc).__name__)
+
+    threading.Thread(target=run, daemon=True).start()
+    return future
+
+
+def _collect():
+    """끝난 상품 찾기 결과를 캐시에 반영한다. _lock 안에서 부른다."""
+    global _cached, _next_check, _job
+    if _job is None or not _job[1].done():
+        return
+    week, future = _job
+    _job = None
+    if _cached is None or _cached.week != week:
+        return
+    extras, complete = future.result()
+    if not complete:
+        # 일부만 찾았으면 앞서 찾은 상품도 두고, 곧 다시 찾는다.
+        keys = {(c.kind, c.slug) for c in extras}
+        extras += tuple(c for c in _extras(_cached, week) if (c.kind, c.slug) not in keys)
+    _cached = _with_extras(_cached, extras, not complete)
+    _next_check = time.monotonic() + (CHECK_SECONDS if complete else RETRY_SECONDS)
+    _keep(_path())
+
+
+def wait_for_products(seconds: float):
+    """진행 중인 상품 찾기를 기다린다. 수집 명령에서 쓴다."""
+    job = _job
+    if job is not None:
+        wait([job[1]], timeout=seconds)
+
+
 def get_catalog() -> Catalog:
     """같은 측정 주에는 캐시를 사용하고 새 주에 갱신한다."""
-    global _cached, _next_check, _last_error
+    from web import discover
+
     with _lock:
-        now = time.monotonic()
-        if _cached is not None and now < _next_check:
-            return _cached
-        path = _path()
-        previous = (_cached if _cached and _cached.origin == "api" else None) or load(path)
-        key = os.getenv("GENRANK_API_KEY", "").strip().strip("\"'")
-        # The API measures weekly. Reuse the same week's snapshot, including
-        # in a newly started worker, rather than spending quota on every visit.
-        if previous and not previous.stale and key and previous.week >= _expected_week():
-            _cached, _next_check = previous, now + 21600
-            _last_error = None
-            return _cached
-        # If a new measurement has not arrived yet, throttle cold-start
-        # requests too. A later request will retry after six hours.
-        if _cached is None and previous and key:
-            try:
-                age = time.time() - path.stat().st_mtime
-                if 0 <= age < 21600:
-                    _cached, _next_check = replace(previous, stale=True), now + (21600 - age)
-                    return _cached
-            except OSError:
-                pass
-        if key:
-            try:
-                received = fetch(key)
-                _cached = replace(received, stale=received.stale or received.week < _expected_week())
-                _last_error = None
-                try:
-                    save(_cached, path)
-                except OSError:
-                    pass  # 읽기 전용 배포에서도 메모리 캐시는 계속 사용한다.
-                _next_check = now + 21600
-                return _cached
-            except Unavailable as exc:
-                # The user-facing status and runtime log contain only a fixed
-                # reason/type or HTTP status, never response text or the key.
-                _last_error = str(exc)
-                _logger.warning("GenRank refresh failed: %s", _last_error)
-        else:
-            _last_error = "key_missing"
-        _cached = replace(previous, stale=True) if previous else MANUAL
-        _next_check = now + 900
+        started = time.monotonic()
+        _collect()
+        return discover.with_file(_refresh(started))
+
+
+def _refresh(started: float) -> Catalog:
+    global _cached, _next_check, _last_error, _job
+    from web import discover
+
+    now = time.monotonic()
+    if _cached is not None and now < _next_check:
         return _cached
+    path = _path()
+    previous = (_cached if _cached and _cached.origin == "api" else None) or load(path)
+    key = os.getenv("GENRANK_API_KEY", "").strip().strip("\"'")
+    # 새 상품을 다 찾지 못한 이번 주 기록은 잠시 뒤 다시 확인한다.
+    current = previous is not None and not previous.stale and previous.week >= _expected_week()
+    # The API measures weekly. Reuse the same week's snapshot, including
+    # in a newly started worker, rather than spending quota on every visit.
+    if current and key and not previous.incomplete:
+        _cached, _next_check = previous, now + CHECK_SECONDS
+        _last_error = None
+        return _cached
+    # If a new measurement has not arrived yet, throttle cold-start
+    # requests too. A later request will retry after six hours.
+    if _cached is None and previous and key:
+        try:
+            age = time.time() - path.stat().st_mtime
+            limit = RETRY_SECONDS if previous.incomplete else CHECK_SECONDS
+            if 0 <= age < limit:
+                _cached = previous if current else replace(previous, stale=True)
+                _next_check = now + (limit - age)
+                return _cached
+        except OSError:
+            pass
+    if key:
+        try:
+            received = fetch(key)
+            answers = received.answers
+            week = received.week
+            _cached = replace(received, stale=received.stale or week < _expected_week(), answers=())
+            _last_error = None
+            _next_check = now + CHECK_SECONDS
+            searching = False
+            if week > discover.file_week():
+                found = _extras(previous, week)
+                if found and not previous.incomplete:
+                    _cached = _with_extras(_cached, found, False)
+                elif answers:
+                    _cached = _with_extras(_cached, found, True)
+                    _next_check = now + RETRY_SECONDS
+                    searching = True
+            _keep(path)
+            if searching:
+                if _job is None or _job[0] != week:
+                    _job = (week, _start(answers, week))
+                wait([_job[1]], timeout=max(0, started + SCREEN_SECONDS - time.monotonic()))
+                _collect()
+            return _cached
+        except Unavailable as exc:
+            # The user-facing status and runtime log contain only a fixed
+            # reason/type or HTTP status, never response text or the key.
+            _last_error = str(exc)
+            _logger.warning("GenRank refresh failed: %s", _last_error)
+    else:
+        _last_error = "key_missing"
+    # 이번 주 기록은 새 상품을 다시 찾지 못해도 갱신 전 기록이 아니다.
+    _cached = (previous if current and key else replace(previous, stale=True)) if previous else MANUAL
+    _next_check = now + RETRY_SECONDS
+    return _cached
 
 
 def diagnostic() -> dict:

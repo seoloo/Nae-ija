@@ -83,6 +83,8 @@ class Item:
     product: Product  # 견줄 공시. 전세대출은 은행 단위다.
     base_rate: Decimal | None = None  # 최고금리와 함께 말한 기본금리
     by_channel: bool = False
+    codes: frozenset[str] = frozenset()  # 이 이름이 가리킬 수 있는 공시 상품 코드
+    written: tuple[str, ...] = ()  # 답변에 적힌 상품 이름
 
 
 @dataclass(frozen=True)
@@ -289,6 +291,16 @@ def _found_rates(text: str) -> bool:
     return next(_rates(text[:SPAN]), None) is not None
 
 
+def _written(line: str, start: int, end: int) -> str:
+    """답변에 적힌 그대로의 이름. 이름에 딸린 괄호가 잘리지 않게 넓힌다."""
+    for opening, closing in ("()", "[]", "（）"):
+        if line[start:end].count(opening) > line[start:end].count(closing) and line[end:end + 1] == closing:
+            end += 1
+        if line[start:end].count(closing) > line[start:end].count(opening) and line[start - 1:start] == opening:
+            start -= 1
+    return line[start:end]
+
+
 class _Reader:
     def __init__(self, listing: Listing):
         self.index = _Index(listing)
@@ -311,8 +323,12 @@ class _Reader:
         return bool(PRODUCT_WORD.search(line) or self.index.bank_mentions(line)
                     or next(self.index.products.scan(line), None))
 
-    def add(self, key: tuple, products: list[Product], rate: Decimal, label: str, number: int, line: str):
-        record = self.records.setdefault(key, {"products": products, "rates": {}, "lines": {}, "order": len(self.records)})
+    def add(self, key: tuple, products: list[Product], rate: Decimal, label: str, number: int, line: str,
+            written: str = ""):
+        record = self.records.setdefault(
+            key, {"products": products, "rates": {}, "lines": {}, "written": {}, "order": len(self.records)})
+        if written:
+            record["written"][written] = None
         record["rates"].setdefault(label, set()).add(rate)
         record["lines"][number] = line
 
@@ -408,10 +424,10 @@ class _Reader:
                 for before, rate in _rates(segment):
                     label = _label_in(before) or "금리"
                     if label in DEPOSIT_LABELS:
-                        self.add(*match, rate, label, number, line)
+                        self.add(*match, rate, label, number, line, _written(line, start, end))
                         used = True
                 if len(mentions) == 1 and title:
-                    block = {"match": match, "line": line, "other_term": False}
+                    block = {"match": match, "line": line, "other_term": False, "written": _written(line, start, end)}
                     used = used or not has
             if has and not used and (_found_rates(line) or reason or mentions):
                 self.miss(number, line, reason or NOT_FOUND)
@@ -459,7 +475,7 @@ class _Reader:
                 if product and label in LOAN_LABELS:
                     self.add(("loan", product.company, frozenset()), [product], rate, label, number, context)
             elif label in DEPOSIT_LABELS:
-                self.add(*block["match"], rate, label, number, context)
+                self.add(*block["match"], rate, label, number, context, block["written"])
         return True
 
     def _row_names(self, line, cells, header, columns, mentions, banks) -> set[str]:
@@ -509,12 +525,14 @@ class _Reader:
         else:
             bank = above
         names = self._row_names(line, cells, header, columns, mentions, banks)
-        match = self.candidates(names.pop(), bank) if len(names) == 1 else None
+        name = names.pop() if len(names) == 1 else None
+        match = self.candidates(name, bank) if name else None
         if match is None or CANCELLED.search(line[:SPAN * 2]):
             self.miss(number, line)
             return
+        written = next(_written(line, start, end) for start, end, found in mentions if found == name)
         for rate, label in rates:
-            self.add(*match, rate, label, number, line)
+            self.add(*match, rate, label, number, line, written)
 
     def _loan(self, number, line, banks, cells, columns):
         """전세대출은 은행 단위로, 평균금리나 최저금리만 쓴다."""
@@ -551,7 +569,7 @@ class _Reader:
     def report(self) -> Report:
         items = []
         conflicts = []
-        for (kind, company, _), record in sorted(self.records.items(), key=lambda r: r[1]["order"]):
+        for (kind, company, codes), record in sorted(self.records.items(), key=lambda r: r[1]["order"]):
             rates = record["rates"]
             if any(len(values) > 1 for values in rates.values()):
                 conflicts += [(number, line) for number, line in record["lines"].items()]
@@ -566,7 +584,8 @@ class _Reader:
                 kind, "", re.sub("주식회사", "", product.bank).strip(), " ".join(product.name.split()),
                 rate, label, (), product.group, company, product.code)
             base = next(iter(rates["기본금리"])) if label == "최고금리" and "기본금리" in rates else None
-            items.append(Item(claim, product, base, len({(p.found.low, p.found.high) for p in comparable}) > 1))
+            items.append(Item(claim, product, base, len({(p.found.low, p.found.high) for p in comparable}) > 1,
+                              codes, tuple(record["written"])))
         for number, line in conflicts:
             self.miss(number, line, CONFLICT)
         unmatched, seen = [], set()
