@@ -1,13 +1,13 @@
 {% extends "base.html" %}
-{% block title %}{{ period }} AI가 말한 금리 | 내 이자{% endblock %}
-{% block description %}{{ period }}에 AI가 말한 예금, 적금, 전세대출 금리를 금융감독원 공시와 견주고, 우대조건 없이 받을 수 있는지 보여 줍니다.{% endblock %}
+{% block title %}{{ period }}{% if period != "이번 주" %}에서{% endif %} AI가 말한 금리 | 내 이자{% endblock %}
+{% block description %}{{ period }}{{ "에" if period == "이번 주" else "에서" }} AI가 말한 예금, 적금, 전세대출 금리를 금융감독원 공시와 견주고, 우대조건 없이 받을 수 있는지 보여 줍니다.{% endblock %}
 {% block body_class %}cash-fan week{% endblock %}
 {% block extra_head %}
 <link rel="stylesheet" href="/static/fan.css">
 {% endblock %}
 {% block main %}
 <div class="fan-intro">
-  <h1>{{ period }} AI가 말한 금리</h1>
+  <h1>{{ period }}{% if period != "이번 주" %}에서{% endif %} AI가 말한 금리</h1>
   {% if catalog.stale %}<p>최신 답변 갱신을 확인하지 못해 갱신 전 기록을 보여 줍니다.</p>
   {% elif catalog.origin == "manual" %}<p>이전에 직접 확인한 기록입니다. 실시간 AI 답변이 아닙니다.</p>{% endif %}
 </div>
