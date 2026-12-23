@@ -52,7 +52,7 @@ def wrap(text: str, face: ImageFont.FreeTypeFont, lines: int = 2) -> list[str]:
     return rows
 
 
-def render(title: str, rate_line: str, amount_line: str, interest_line: str, source: str) -> bytes:
+def render(title: str, rate_line: str, amount_line: str, interest_line: str, source: str, loan: bool = False) -> bytes:
     image = Image.new("RGB", SIZE, PAPER)
     draw = ImageDraw.Draw(image)
 
@@ -74,7 +74,7 @@ def render(title: str, rate_line: str, amount_line: str, interest_line: str, sou
     draw.text((MARGIN, 320), amount_line, font=fit(amount_line, 32), fill=MUTED)
     draw.text((MARGIN, 364), interest_line, font=fit(interest_line, 68, True), fill=INK)
     draw.line((MARGIN, 478, SIZE[0] - MARGIN, 478), fill=RULE, width=2)
-    draw.text((MARGIN, 496), "이 금리, 나도 받을 수 있을까?", font=font(44, True), fill=INK)
+    draw.text((MARGIN, 496), f"이 금리, 나도 {'빌릴' if loan else '받을'} 수 있을까?", font=font(44, True), fill=INK)
     draw.text((MARGIN, 570), source, font=font(24), fill=MUTED)
 
     out = BytesIO()

@@ -354,6 +354,7 @@ def share_image(kind: str, slug: str, amount: str):
         f"{money} · AI 금리 기준",
         f"{'1년 내는 이자' if claim.kind == 'loan' else '1년 세후 이자'} {interest:,}원",
         f"출처 GenRank.com · {claim.week} 주 측정",
+        loan=claim.kind == "loan",
     )
     return Response(png, media_type="image/png", headers={"Cache-Control": "public, max-age=3600"})
 
