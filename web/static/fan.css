@@ -111,6 +111,13 @@
 /* 문장이 늦게 채워져도 아래 내용이 밀리지 않게 자리를 잡아 둔다. */
 .week-line p {line-height:1.5;min-height:1.5em;font-weight:650}
 .week-line a {display:inline-flex;align-items:center;min-height:44px;font-weight:700;text-underline-offset:3px}
+.cash-fan .saved {width:min(100%,800px);margin-inline:auto}
+.saved .saved-status {font-size:14px;min-height:1.5em}
+.saved .small {font-size:13px;color:var(--muted)}
+.saved-actions {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:4px}
+.saved-actions a {display:inline-flex;align-items:center;min-height:44px;font-size:13px;font-weight:700}
+.cash-fan .saved-actions button {min-height:44px;padding:8px 18px;font-size:13px}
+.cash-fan .save-note {flex-basis:100%;font-size:12px;text-align:center;color:var(--muted)}
 .cash-fan.week main > * {width:min(100%,800px);margin-inline:auto}
 .week-headline {font-size:19px;font-weight:750;line-height:1.45}
 .week-list {list-style:none;margin:8px 0 0;padding:0;border-top:1px solid var(--ink)}
@@ -170,7 +177,7 @@
   .opt .opt-amount {font-size:16px}
   .cash-fan .disclosed-conditions,.cash-fan .condition-note {font-size:12px;margin-top:5px}
   .cash-fan .actions {justify-content:stretch}
-  .cash-fan .actions .primary {flex:1;min-width:0}
+  .cash-fan .actions button {flex:1 1 40%;min-width:0}
   .cash-fan .actions button {font-size:13px;padding:10px 14px;min-height:44px}
   .cash-fan .evidence,.cash-fan .other,.cash-fan .method {padding-top:13px}
   .evidence-line {font-size:12px}

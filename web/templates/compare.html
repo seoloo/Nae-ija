@@ -11,6 +11,7 @@
 {% block extra_head %}
 <link rel="stylesheet" href="/static/fan.css">
 <script src="/static/fan.js" defer></script>
+<script src="/static/saved.js" defer></script>
 {% endblock %}
 {% block main %}
 <div class="fan-intro">
@@ -42,6 +43,10 @@
 <section class="week-line" aria-label="이번 주 발견">
   <p id="week-sentence" aria-live="polite"></p>
   <a href="/week">이번 주 금리 모두 보기</a>
+</section>
+<section class="saved" id="saved" aria-labelledby="saved-heading" hidden>
+  <h2 id="saved-heading">저장한 상품</h2>
+  <ul class="week-list"></ul>
 </section>
 {% endif %}
 <section class="cash-story" aria-label="1년 이자 비교">
@@ -113,7 +118,9 @@
 <section class="actions" aria-label="다음 단계">
   <button type="button" class="primary" id="copy">은행에 물어볼 질문 복사</button>
   {% if not loan %}<button type="button" class="secondary" id="maturity">만기일 등록</button>{% endif %}
+  <button type="button" class="secondary" id="save" hidden>내 기기에 저장</button>
   <p class="feedback" id="feedback" role="status"></p>
+  <p class="save-note" id="save-note" role="status" hidden>이 기기에만 저장됩니다.</p>
 </section>
 <section class="evidence">
   <h2>어디서 확인했나요?</h2>
@@ -169,5 +176,6 @@
   </form>
 </dialog>
 {% endif %}
+<script type="application/json" id="saved-data">{{ keep | tojson }}</script>
 <script type="application/json" id="visual-data">{{ visual | tojson }}</script>
 {% endblock %}

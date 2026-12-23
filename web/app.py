@@ -12,7 +12,7 @@ from starlette.concurrency import run_in_threadpool
 
 from web import fss, genrank, paste, week
 from web.claims import WEEK, Claim
-from web.compare import compare
+from web.compare import MONTHS, compare
 from web.interest import deposit_interest, loan_interest, savings_interest
 
 HERE = Path(__file__).parent
@@ -87,6 +87,17 @@ def _compare_page(request: Request, catalog: genrank.Catalog, claim: Claim, amou
         "aiRate": str(claim.rate),
         "checked": found is not None,
     }
+    # 이 기기에 저장할 수 있는 값. 공시 금리와 공시로 계산한 이자는 약관상 넣지 않는다.
+    keep = {
+        "kind": claim.kind,
+        "slug": claim.slug,
+        "name": claim.title,
+        "amount": r.amount,
+        "rate": str(claim.rate),
+        "label": claim.rate_label,
+        "week": claim.week,
+        "interest": r.ai,
+    }
     return templates.TemplateResponse(
         request,
         "compare.html",
@@ -100,6 +111,7 @@ def _compare_page(request: Request, catalog: genrank.Catalog, claim: Claim, amou
             "claims": catalog.claims,
             "week": claim.week,
             "visual": visual,
+            "keep": keep,
             "path": path,
             "error": error,
         },
@@ -295,6 +307,29 @@ def week_summary():
     return JSONResponse({"sentence": sentence}, headers=NO_STORE)
 
 
+@app.get("/ai-interest/{kind}/{slug}/{amount}")
+def ai_interest(kind: str, slug: str, amount: str):
+    """저장한 상품의 지금 AI 금리. 공시는 조회하지 않는다."""
+    catalog = genrank.get_catalog()
+    claim = catalog.find(kind, slug)
+    if claim is None:
+        return JSONResponse({"error": "찾는 상품이 없습니다."}, status_code=404, headers=NO_STORE)
+    value = _amount(amount)
+    if value is None:
+        return JSONResponse({"error": AMOUNT_ERROR}, status_code=422, headers=NO_STORE)
+    return JSONResponse(
+        {
+            "rate": str(claim.rate),
+            "rate_label": claim.rate_label,
+            "week": claim.week,
+            "origin": claim.origin,
+            "stale": catalog.stale,
+            "interest": KINDS[claim.kind][2](value, claim.rate, MONTHS),
+        },
+        headers=NO_STORE,
+    )
+
+
 @app.get("/health")
 def health():
     return {"ok": True}
@@ -308,7 +343,7 @@ def health_genrank():
 
 @app.get("/robots.txt", response_class=PlainTextResponse)
 def robots():
-    return f"User-agent: *\nAllow: /\nDisallow: /go\nDisallow: /health\nDisallow: /week/summary\nSitemap: {SITE}/sitemap.xml\n"
+    return f"User-agent: *\nAllow: /\nDisallow: /go\nDisallow: /health\nDisallow: /week/summary\nDisallow: /ai-interest\nSitemap: {SITE}/sitemap.xml\n"
 
 
 @app.get("/sitemap.xml")
