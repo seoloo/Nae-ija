@@ -29,6 +29,8 @@
 .cash-fan button {border-radius:100px;background:#363c32;color:#fff;border:1px solid #363c32;font-size:14px;font-weight:700;padding:11px 21px;min-height:46px;transition:background .18s,color .18s}
 .cash-fan button:hover {background:#252b24}
 .cash-fan .input-form button {border-radius:12px;white-space:nowrap;height:46px}
+.cash-fan .check-link {text-align:center;margin-top:8px;font-size:13px}
+.check-link a {display:inline-block;padding:8px 0}
 .cash-fan .errors {padding:8px;border:1px solid var(--loss);border-radius:8px;margin-bottom:8px;color:var(--loss);font-size:13px}
 .cash-story {text-align:center;position:relative;isolation:isolate}
 .cash-story::before {content:"";position:absolute;z-index:-1;inset:-6px 0 0;background:#f0ebdf;border-radius:75% 70% 65% 70% / 50% 60% 47% 53%;opacity:.65;transform:scaleX(.87)}

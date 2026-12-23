@@ -9,16 +9,16 @@ import unicodedata
 from dataclasses import dataclass
 from decimal import Decimal
 
-from web.claims import Claim
+from web.claims import CLAIMS, Claim
 from web.fss import Listing, Product
-from web.genrank import RATE, _header, _label_in, _locate, _normalize, _other_period, _rates
+from web.genrank import ALIASES, RATE, _header, _label_in, _locate, _normalize, _other_period, _rates
 
 MAX_RESULTS = 20
 MAX_UNMATCHED = 5
 LINE_WIDTH = 80
 SPAN = 300  # 상품 이름 앞뒤로 살펴보는 최대 글자 수. 긴 줄에서 정규식이 느려지지 않게 한다.
 
-NOT_FOUND = "공시에서 확인 안 됨"
+NOT_FOUND = "어느 상품인지 확인하지 못함"
 OTHER_TERM = "12개월 금리가 아니어서 비교하지 않음"
 CONFLICT = "답변 안에서 금리가 서로 다름"
 
@@ -31,9 +31,20 @@ BANK_ALIASES = {
     "농협은행": ("NH농협은행",),
     "수협은행": ("Sh수협은행",),
 }
-CHANNEL_WORD = r"(?:영업점|창구|대면|비대면|모바일|인터넷|스마트폰|스마트|온라인|뱅킹|폰|앱|웹)"
+# 상품명에 붙어 있어도 빼고 부를 수 있는 끝 괄호: 판매 채널과 이자 지급 방식
+CHANNEL_WORD = (r"(?:영업점|창구|대면|비대면|모바일|인터넷|스마트폰|스마트|온라인|뱅킹|폰|앱|웹|"
+                r"개인|만기\s*일시\s*지급식?|만기\s*지급식?|월\s*이자\s*지급식?|선\s*이자\s*지급식?|이자\s*지급식?|월\s*지급식?)")
 CHANNEL = re.compile(
     rf"\s*[(\[（]\s*{CHANNEL_WORD}(?:[\s,/·+&.및]*{CHANNEL_WORD})*\s*(?:전용|가입|용)?\s*[)\]）]\s*$")
+# 한글 옆 괄호 안이 영문자·한자뿐이면 읽는 말을 덧붙인 것이라 빼고도 부른다.
+FOREIGN = r"\s*[(（]\s*[A-Za-z\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff][A-Za-z\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\s]*[)）]"
+FOREIGN_NOTE = re.compile(rf"(?<=[가-힣]){FOREIGN}|{FOREIGN}(?=\s*[가-힣])")
+# 상품명 앞에 붙여 쓰는 은행 브랜드. 은행 이름과 별칭에서 "은행"을 뺀 말도 브랜드로 본다.
+BRANDS = {
+    "국민은행": ("KB",), "농협은행": ("NH",), "중소기업은행": ("IBK",), "한국산업은행": ("KDB",),
+    "한국스탠다드차타드은행": ("SC",), "수협은행": ("Sh",), "전북은행": ("JB",), "부산은행": ("BNK",),
+    "경남은행": ("BNK",), "아이엠뱅크": ("iM", "DGB"),
+}
 # 이런 말로만 된 상품명은 은행명이 함께 있어야 연결한다. 지점 이름과 금리 방식도 일반 명칭으로 본다.
 GENERIC = re.compile(
     r"(?:정기|예금|적금|적립식|적립|자유식|자유|정액|거치식|일반|기업|복리|단리|회전식|회전|예탁금|부금|통장|파킹통장|"
@@ -53,6 +64,12 @@ MARKER = re.compile(r"^\s*(?:[-*+•·▶■●◦○□]\s+|\d{1,2}[.)]\s+|>\s*
 STRUCTURAL = re.compile(r"^\s*(?:#{1,6}\s|\d{1,2}[.)]\s|\*\*[^*]{1,60}\*\*\s*:?\s*$|[\[【■▶●◎])")
 CONTINUED = re.compile(r"(?:연\s*)?(?:최고|기본|최대|적용\s*금리|금리|이율|연\s*\d)")
 SIDE_RATE = re.compile(r"(?:우대|가산|추가|세후|중도|만기\s*후)")
+SENTENCE_END = re.compile(r"(?:[.!?。]|다|요)[\s*)\"'”’]*$")
+# 금리가 있어도 상품 이야기가 아닌 줄
+NOT_A_PRODUCT = re.compile(r"세율|소득세|세금|물가|예금자\s*보호")
+PRODUCT_WORD = re.compile(r"예금|적금|전세")
+LOAN_CONTINUED = re.compile(r"(?:연\s*)?(?:평균|최저)")
+OTHER_LOAN_LINE = re.compile(r"(?:연\s*)?(?:최고|기본|최대)")
 TERM_LINE = re.compile(r"(?:가입\s*)?(?:기간|만기)\s*[:：]")
 DEPOSIT_LABELS = ("최고금리", "기본금리", "금리")
 LOAN_LABELS = ("평균금리", "최저금리")
@@ -125,33 +142,81 @@ def _longest(found) -> list[tuple[int, int, str]]:
     return picked
 
 
+def _family(name: str) -> str:
+    """판매 채널과 지급 방식 괄호를 뺀 이름."""
+    while CHANNEL.search(name):
+        name = CHANNEL.sub("", name)
+    return name
+
+
+def _bank_name(product: Product) -> str:
+    return product.bank.replace("주식회사", "").strip()
+
+
+def _without_brand(name: str, bank: str) -> set[str]:
+    """은행 이름이나 브랜드로 시작하는 상품명에서 그 부분을 뺀 이름."""
+    names = (bank, *BANK_ALIASES.get(bank, ()))
+    brands = {*names, *(re.sub(r"(?:저축은행|은행|뱅크)$", "", n) for n in names), *BRANDS.get(bank, ())}
+    text, positions = _locate(name)
+    rest = set()
+    for brand in map(_normalize, brands):
+        if len(brand) >= 2 and text.startswith(brand) and len(text) > len(brand):
+            tail = name[positions[len(brand) - 1] + 1:]
+            # "하나의정기예금"처럼 조사로 이어지면 브랜드를 떼어 낼 수 없다.
+            if not tail.startswith("의"):
+                rest.add(_normalize(tail))
+    return rest
+
+
+def _aliases(products: list[Product]) -> tuple[dict[str, set[Product]], set[str]]:
+    """별칭마다 가리키는 상품과, 은행명이 함께 있어야만 쓰는 별칭."""
+    registered = {(c.company, c.code): ALIASES[c.slug] for c in CLAIMS if c.kind != "loan"}
+    full: dict[str, set[Product]] = {}
+    owners: dict[tuple[str, str], set[str]] = {}  # (회사, 이름)이 가리키는 상품 계열
+    short: list[tuple[str, Product, str, bool]] = []
+    for p in products:
+        name = re.sub(r"\s+", " ", p.name).strip()
+        family = _normalize(_family(name))
+        for alias in {_normalize(name), family}:
+            full.setdefault(alias, set()).add(p)
+            owners.setdefault((p.company, alias), set()).add(family)
+        bases = {name, _family(name)}
+        bases |= {_family(FOREIGN_NOTE.sub("", base)) for base in list(bases)}
+        bases |= {base.removesuffix("통장").rstrip() for base in list(bases)}
+        variants = {_normalize(base) for base in bases} | set(registered.get((p.company, p.code), ()))
+        branded = set().union(*(_without_brand(base, _bank_name(p)) for base in bases))
+        for alias, needs_bank in [(a, False) for a in variants] + [(a, True) for a in branded - variants]:
+            if alias not in (_normalize(name), family):
+                short.append((alias, p, family, needs_bank))
+                owners.setdefault((p.company, alias), set()).add(family)
+    needs = set()
+    for alias, p, family, needs_bank in short:
+        # 줄인 이름이 같은 회사의 다른 상품과 겹치면 쓰지 않는다.
+        if owners[p.company, alias] == {family}:
+            full.setdefault(alias, set()).add(p)
+            if needs_bank:
+                needs.add(alias)
+    return {a: found for a, found in full.items() if len(a) >= 2}, needs
+
+
 class _Index:
     def __init__(self, listing: Listing):
-        products: dict[str, set[Product]] = {}
         banks: dict[str, set[str]] = {}
-        names: dict[str, set[str]] = {}
         self.loans = {p.company: p for p in listing.products if p.kind == "loan"}
         for p in listing.products:
-            bank = p.bank.replace("주식회사", "").strip()
-            names.setdefault(p.company, set()).add(bank)
+            bank = _bank_name(p)
             for alias in (bank, *BANK_ALIASES.get(bank, ())):
                 banks.setdefault(_normalize(alias), set()).add(p.company)
-            if p.kind == "loan":
-                continue
-            full = re.sub(r"\s+", " ", p.name).strip()
-            short = full
-            while CHANNEL.search(short):
-                short = CHANNEL.sub("", short)
-            for alias in {_normalize(full), _normalize(short)}:
-                if len(alias) >= 2:
-                    products.setdefault(alias, set()).add(p)
+        products, needs_bank = _aliases([p for p in listing.products if p.kind != "loan"])
         banks.pop("", None)
         self.banks = _Names(banks)
         self.products = _Names(products)
-        self.generic = {
+        self.common = {alias for alias in products if GENERIC.fullmatch(alias)}  # 일반 명칭
+        self.generic = self.common | needs_bank | {  # 은행명이 있어야 연결하는 이름
             alias for alias, found in products.items()
-            if GENERIC.fullmatch(alias) or len(alias) < SHORT_NAME or len({p.company for p in found}) > 1
+            if len(alias) < SHORT_NAME or len({p.company for p in found}) > 1
         }
+        self.branded = needs_bank
 
     def bank_mentions(self, line: str) -> list[Mention]:
         """아는 은행과, 이름이 은행 꼴인데 공시 목록에 없는 곳(companies가 빈 집합)."""
@@ -167,7 +232,7 @@ class _Index:
         for start, end, name in self.products.scan(line):
             before = line[start - 1] if start else ""
             after = line[end:end + 12]
-            if before.isalnum() and not any(b.end == start for b in banks):
+            if before.isalnum() and (name in self.branded or not any(b.end == start for b in banks)):
                 continue
             if before == "-" and start > 1 and line[start - 2].isalnum():
                 continue
@@ -211,10 +276,13 @@ def _ends_block(line: str) -> bool:
     if STRUCTURAL.match(line):
         return True
     body = MARKER.sub("", line).strip(" *")
-    if body.endswith(("예금", "적금", "통장", "부금")) and ":" not in body:
+    if ":" in body or "：" in body:
+        return False
+    if body.endswith(("예금", "적금", "통장", "부금")):
         return True
+    # 다른 상품 이름일 수 있는 줄: 문장으로 끝나지 않는 글머리표 줄과 짧은 줄
     bullet = MARKER.match(line).group().strip()
-    return not bullet and ":" not in body and len(body) <= 40 and not body.endswith(("다.", "요.", "."))
+    return not SENTENCE_END.search(body) and (bool(bullet) or len(body) <= 40)
 
 
 def _found_rates(text: str) -> bool:
@@ -228,10 +296,20 @@ class _Reader:
         self.unmatched: list[tuple[int, str, str]] = []
 
     def miss(self, number: int, line: str, reason: str = NOT_FOUND):
+        """비교하지 않은 줄. 상품 이야기로 보이는 줄만 목록에 올린다."""
+        if reason != CONFLICT and not self._about_product(line):
+            return
         text = " ".join(line.split()).strip("| ")
         if len(text) > LINE_WIDTH:
             text = text[:LINE_WIDTH - 1] + "…"
         self.unmatched.append((number, text, reason))
+
+    def _about_product(self, line: str) -> bool:
+        line = line[:SPAN * 2]
+        if NOT_A_PRODUCT.search(line):
+            return False
+        return bool(PRODUCT_WORD.search(line) or self.index.bank_mentions(line)
+                    or next(self.index.products.scan(line), None))
 
     def add(self, key: tuple, products: list[Product], rate: Decimal, label: str, number: int, line: str):
         record = self.records.setdefault(key, {"products": products, "rates": {}, "lines": {}, "order": len(self.records)})
@@ -254,6 +332,8 @@ class _Reader:
 
     def read(self, text: str):
         columns: list[str] = []
+        header: list[str] = []
+        previous_line = ""
         table_bank: frozenset[str] | None = None
         table_loan = False
         heading: frozenset[str] | None = None  # 바로 위 제목 줄의 은행
@@ -266,6 +346,7 @@ class _Reader:
             banks = self.index.bank_mentions(line)
             companies = frozenset().union(*(b.companies for b in banks)) if banks else None
             has = RATE.search(line) is not None
+            prior, previous_line = previous_line, line
 
             if not delimiter:
                 columns = []
@@ -274,7 +355,10 @@ class _Reader:
                 if "금리" in line or any(labels):
                     if not columns:
                         table_bank = heading
-                    columns, table_loan, block = labels, "전세" in line, None
+                        # 표 바로 위 제목이나 문장이 전세 이야기면 전세대출 표로 본다.
+                        table_loan = "전세" in prior and not re.search(r"예금|적금", line)
+                    columns, header, block = labels, cells, None
+                    table_loan = table_loan or "전세" in line
                     heading = None
                     continue
 
@@ -290,16 +374,18 @@ class _Reader:
                     continue
             block = None
 
-            if "전세" in line or (delimiter and columns and table_loan):
+            if "전세" in line or (delimiter and columns and table_loan and not mentions):
                 if has:
                     self._loan(number, line, banks, cells, columns)
+                if title and companies and len(companies) == 1 and not delimiter:
+                    block = {"loan": next(iter(companies)), "line": line}
                 continue
             if not mentions:
                 if has and (_found_rates(line) or _other_period(line[:SPAN])):
                     self.miss(number, line, OTHER_TERM if _other_period(line[:SPAN]) else NOT_FOUND)
                 continue
             if delimiter and columns:
-                self._row(number, line, cells, columns, mentions, banks, above)
+                self._row(number, line, cells, header, columns, mentions, banks, above)
                 continue
 
             used, reason = False, ""
@@ -325,7 +411,7 @@ class _Reader:
                         self.add(*match, rate, label, number, line)
                         used = True
                 if len(mentions) == 1 and title:
-                    block = {"match": match, "line": line, "rates": [], "other_term": False}
+                    block = {"match": match, "line": line, "other_term": False}
                     used = used or not has
             if has and not used and (_found_rates(line) or reason or mentions):
                 self.miss(number, line, reason or NOT_FOUND)
@@ -353,24 +439,58 @@ class _Reader:
             return True
         if SIDE_RATE.match(body):
             return True
-        if not CONTINUED.match(body):
+        loan = "loan" in block
+        if loan and OTHER_LOAN_LINE.match(body):
+            return True
+        if not (LOAN_CONTINUED if loan else CONTINUED).match(body):
             return False
         segment = body[:SPAN]
-        if block["other_term"] or _other_period(segment):
-            self.miss(number, line, OTHER_TERM)
+        context = f"{MARKER.sub('', block['line']).replace('**', '').strip('# ')} / {body}"
+        if block.get("other_term") or _other_period(segment):
+            self.miss(number, context, OTHER_TERM)
             return True
         if CANCELLED.search(segment):
-            self.miss(number, line)
+            self.miss(number, context)
             return True
         for before, rate in _rates(segment):
             label = _label_in(before) or "금리"
-            if label in DEPOSIT_LABELS:
-                self.add(*block["match"], rate, label, number, line)
+            if loan:
+                product = self.index.loans.get(block["loan"])
+                if product and label in LOAN_LABELS:
+                    self.add(("loan", product.company, frozenset()), [product], rate, label, number, context)
+            elif label in DEPOSIT_LABELS:
+                self.add(*block["match"], rate, label, number, context)
         return True
 
-    def _row(self, number, line, cells, columns, mentions, banks, above):
+    def _row_names(self, line, cells, header, columns, mentions, banks) -> set[str]:
+        """이 행의 상품명. 고유한 이름이 있으면 다른 칸의 일반 명칭은 상품으로 보지 않는다."""
+        specific = {name for _, _, name in mentions if name not in self.index.common}
+        if specific:
+            return specific
+        delimiter = "|" if "|" in line else "\t"
+        skipped = 1 if delimiter == "|" and line.lstrip().startswith("|") else 0
+
+        def cell_of(position: int) -> int:
+            return line[:position].count(delimiter) - skipped
+
+        rate_at = next((i for i, column in enumerate(columns) if column), 0)
+        bank_at = max((cell_of(b.start) for b in banks), default=0)
+        product_columns = {i for i, title in enumerate(header) if "상품" in title}
+        usable = [
+            (cell_of(start), name) for start, _, name in mentions
+            if bank_at <= cell_of(start) < rate_at and (not product_columns or cell_of(start) in product_columns)
+        ]
+        if not usable:
+            return set()
+        at, name = max(usable)
+        # 일반 명칭과 금리 사이에 다른 글이 있으면 그쪽이 상품명일 수 있다.
+        between = (c.strip(" *") for c in cells[at + 1:rate_at])
+        if any(c and not re.fullmatch(r"(?:12\s*개월|1\s*년|-)", c) for c in between):
+            return set()
+        return {name}
+
+    def _row(self, number, line, cells, header, columns, mentions, banks, above):
         """표의 한 행. 머리글과 같은 열의 숫자를 짝짓는다."""
-        names = {name for _, _, name in mentions}
         rates = []
         for cell, column in zip(cells, columns):
             if column:
@@ -388,6 +508,7 @@ class _Reader:
             bank = found.pop() if len(found) == 1 else frozenset()
         else:
             bank = above
+        names = self._row_names(line, cells, header, columns, mentions, banks)
         match = self.candidates(names.pop(), bank) if len(names) == 1 else None
         if match is None or CANCELLED.search(line[:SPAN * 2]):
             self.miss(number, line)

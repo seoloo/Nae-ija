@@ -17,7 +17,7 @@
 .cash-fan .check-list h2 { font-size: 17px; margin-bottom: 6px; }
 .kind { font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
 .check-list p { margin-top: 3px; }
-.check-list .verdict { font-weight: 700; }
+.check-list .verdict, .check-list .shortfall { font-weight: 700; }
 .check-list .loss { color: var(--loss); }
 .check .small, .check-list .seen, .check-list details { font-size: 13px; color: var(--muted); }
 .check-list blockquote { color: var(--ink); border-left-width: 2px; }

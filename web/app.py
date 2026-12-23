@@ -151,9 +151,11 @@ def _result_row(item: paste.Item, amount: int, catalog: genrank.Catalog) -> dict
             if claim.rate_label == "기본금리":
                 target = replace(found, high=found.low)
     seen = next((c for c in catalog.claims if (c.kind, c.company, c.code) == (claim.kind, claim.company, claim.code)), None)
+    # 예적금은 우대조건 없이 가입할 때(공시 기본금리) 덜 받는 이자를 따로 보여 준다.
+    shortfall = compare(claim, amount, found).gap_low if found and claim.kind != "loan" else None
     return {
         "claim": claim, "found": found, "r": compare(claim, amount, target) if found else None,
-        "against": against, "base_rate": item.base_rate, "by_channel": item.by_channel,
+        "shortfall": shortfall, "against": against, "base_rate": item.base_rate, "by_channel": item.by_channel,
         "seen": seen, "amount": amount,
     }
 

@@ -15,6 +15,7 @@ from web.fss import Disclosure, Listing, Product
 
 client = TestClient(app)
 D = Decimal
+CONFLICT = paste.CONFLICT
 
 
 def found(base, top, **kw):
@@ -95,7 +96,7 @@ def test_same_name_needs_a_bank():
     assert got("| 은행 | 상품 | 금리 |\n| 다온저축은행 | 정기예금 | 3.1% |") == [("다온저축은행", "정기예금", "3.1", "금리")]
     assert got("e-정기예금 최고 3.3%") == []
     assert got("다온저축은행 소개\n\n여러 곳이 비슷합니다.\ne-정기예금 최고 3.3%") == []
-    assert reasons("정기예금 최고 3.3%") == ["공시에서 확인 안 됨"]
+    assert reasons("정기예금 최고 3.3%") == ["어느 상품인지 확인하지 못함"]
 
 
 @pytest.mark.parametrize("text", [
@@ -112,7 +113,7 @@ def test_same_name_needs_a_bank():
 ])
 def test_unclear_product_is_not_linked(text):
     assert got(text) == []
-    assert reasons(text) == ["공시에서 확인 안 됨"]
+    assert reasons(text) == ["어느 상품인지 확인하지 못함"]
 
 
 def test_longest_bank_name_wins():
@@ -163,7 +164,7 @@ def test_conflicting_rates_are_not_linked():
 
 
 def test_unmatched_lines_are_limited():
-    report = read("\n".join(f"모르는 상품{i} " + "가" * 100 + f" {i + 1}.0%" for i in range(8)))
+    report = read("\n".join(f"모르는 상품{i} " + "예금 " + "가" * 100 + f" {i + 1}.0%" for i in range(8)))
     assert len(report.unmatched) == 5
     assert all(len(u.text) <= 80 for u in report.unmatched)
 
@@ -221,9 +222,11 @@ def test_result_counts_rates_available_without_conditions():
     assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
     assert "찾은 예적금 금리 2개 중 우대조건 없이 받을 수 있는 금리는 1개입니다." in r.text
     assert "공시 최고금리와 견줌 · 공시와 같음" in r.text
+    assert "우대조건 없이 가입하면 AI가 말한 이자보다 1년에" in r.text
     assert "공시 기본금리와 견줌 · 공시와 같음" in r.text
-    assert "84,600원 적습니다" not in r.text  # 최고금리끼리는 차이가 없다
-    assert "차이 없음" in r.text
+    assert '<span class="loss">84,600원</span> 적습니다' in r.text
+    assert "우대조건 없이도 AI가 말한 이자를 받을 수 있습니다" in r.text
+    assert "차이 없음" not in r.text
     assert "2026년 12월 공시" in r.text
     assert "틀림" not in r.text and "추천합" not in r.text
 
@@ -231,7 +234,7 @@ def test_result_counts_rates_available_without_conditions():
 def test_base_label_is_compared_with_base_rate():
     r = post("가람은행 반짝모아 정기예금 기본 3.0%", amount_deposit="1,000,000")
     assert "공시 기본금리와 견줌 · 공시와 다름" in r.text
-    assert "8,460원 적습니다" in r.text
+    assert "8,460원</span> 적습니다" in r.text
 
 
 def test_loan_only_result_has_no_savings_sentence():
@@ -250,7 +253,7 @@ def test_genrank_claim_is_shown(monkeypatch):
                   BANK, "A", "A:반짝모아 정기예금")
     monkeypatch.setattr(genrank, "get_catalog", lambda: genrank.Catalog((claim,), "2026-12-20", "manual"))
     r = post("가람은행 반짝모아 정기예금 3.0%")
-    assert "시험 모델이 3.11%라고 답함" in r.text and "이전 기록" in r.text
+    assert "GenRank 측정: 시험 모델 · 3.11% · 2026-12-20 주" in r.text and "이전 기록" in r.text
     assert 'href="/deposit/sample/10000000"' in r.text and claim.source in r.text
 
 
@@ -340,3 +343,125 @@ def test_disclosure_is_not_kept_in_module_state(monkeypatch):
     for module, names in before.items():
         assert set(vars(module)) == names
         assert not any("시험예금" in repr(v) for k, v in vars(module).items() if not k.startswith("__"))
+
+
+# 검수에서 나온 경우
+
+
+@pytest.mark.parametrize("text", [
+    "| 구분 | 은행 | 상품 | 최고금리 |\n| 정기예금 | 가람은행 | 반짝모아 정기예금 | 3.00% |",
+    "구분\t은행\t상품명\t최고금리\n정기예금\t가람은행\t반짝모아 정기예금\t3.00%",
+])
+def test_category_column_is_not_a_product(text):
+    assert got(text) == BANG
+
+
+def test_common_name_in_table_is_read_from_the_product_cell():
+    text = "| 구분 | 은행 | 상품 | 금리 |\n| 적금 | 다온저축은행 | 정기예금 | 3.1% |"
+    assert got(text) == [("다온저축은행", "정기예금", "3.1", "금리")]
+
+
+@pytest.mark.parametrize("row", [
+    "| 정기예금 | 다온저축은행 | 모르는특판 | 3.9% |",  # 일반 명칭이 은행 칸 앞에만 있다
+    "| 다온저축은행 | 정기예금 | 모르는특판 | 3.9% |",  # 상품 칸은 모르는 이름이다
+])
+def test_unknown_product_beside_a_category_is_not_linked(row):
+    assert got("| 가 | 나 | 다 | 금리 |\n" + row) == []
+    assert got("| 가 | 나 | 상품명 | 금리 |\n" + row) == []
+
+
+ALIASED = Listing((
+    product("H", "라온은행", "JB식 다이렉트예금통장\n(만기일시지급식)"),
+    product("H", "라온은행", "더(The) 알찬 정기예금"),
+    product("H", "라온은행", "알찬 라이킷(LIKIT) 적금", kind="savings"),
+    product("H", "라온은행", "애(愛)사랑적금", kind="savings"),
+    product("H", "라온은행", "라온My플러스 정기예금"),
+    product("H", "라온은행", "회전(6M)예금상품"),
+    product("H", "라온은행", "든든(시즌2)예금"),
+    product("H", "라온은행", "겹침(Twin) 예금"),
+    product("H", "라온은행", "겹침 예금"),
+    product("H", "라온은행", "라온 쌍둥이예금"),
+    product("H", "라온은행", "쌍둥이예금"),
+), ())
+
+
+@pytest.mark.parametrize("written, name", [
+    ("JB식 다이렉트예금통장", "JB식 다이렉트예금통장 (만기일시지급식)"),
+    ("JB식 다이렉트예금", "JB식 다이렉트예금통장 (만기일시지급식)"),
+    ("더 알찬 정기예금", "더(The) 알찬 정기예금"),
+    ("알찬 라이킷 적금", "알찬 라이킷(LIKIT) 적금"),
+    ("애사랑적금", "애(愛)사랑적금"),
+    ("라온은행 My플러스 정기예금", "라온My플러스 정기예금"),
+    ("겹침 예금", "겹침 예금"),
+    ("겹침(Twin) 예금", "겹침(Twin) 예금"),
+])
+def test_shortened_names(written, name):
+    item, = read(f"{written} 최고 3.0%", ALIASED).items
+    assert " ".join(item.product.name.split()) == name
+
+
+@pytest.mark.parametrize("written", [
+    "My플러스 정기예금",  # 브랜드를 뺀 이름은 은행명이 있어야 한다
+    "회전예금상품", "든든예금",  # 상품 조건을 뜻하는 괄호는 빼지 않는다
+])
+def test_shortened_names_that_are_not_allowed(written):
+    assert not read(f"{written} 최고 3.0%", ALIASED).items
+
+
+def test_brand_alias_that_overlaps_another_product_is_not_used():
+    item, = read("라온은행 쌍둥이예금 3.0%", ALIASED).items
+    assert item.product.name == "쌍둥이예금"
+
+
+def test_registered_genrank_alias(monkeypatch):
+    claim = next(c for c in paste.CLAIMS if c.slug == "suhyup-first")
+    listing = Listing((product(claim.company, "시험은행", "시험 정식이름 예금", code=claim.code),), ())
+    assert read("첫만남우대예금 3.0%", listing).items[0].claim.code == claim.code
+
+
+@pytest.mark.parametrize("text", [
+    "### 가람은행 전세대출\n- 금리 유형: 변동\n- 평균금리: 4.2%",
+    "**가람은행 전세자금대출**\n- 평균금리: 연 4.2%\n- 최고금리: 5.9%",
+    "### 전세대출 비교\n| 은행 | 평균금리 |\n| 가람은행 | 4.2% |",
+    "전세대출은 다음과 같습니다.\n| 은행 | 평균금리 |\n| 가람은행 | 4.2% |",
+])
+def test_loan_heading_and_table(text):
+    assert got(text) == [("가람은행", "전세대출", "4.2", "평균금리")]
+
+
+@pytest.mark.parametrize("text", [
+    "| 은행 | 평균금리 |\n| 가람은행 | 4.2% |",
+    "### 전세대출 비교\n| 은행 | 금리 |\n| 가람은행 | 4.2% |",
+    "### 가람은행 전세대출\n- 금리: 4.2%",
+    "### 가람은행 전세대출\n- 다른 대출\n- 평균금리: 4.2%",
+])
+def test_loan_without_clear_context_is_not_linked(text):
+    assert got(text) == []
+
+
+@pytest.mark.parametrize("other", ["- 달빛 플랜", "- **달빛 플랜**", "• 새 상품 안내"])
+def test_bullet_without_colon_ends_the_product_block(other):
+    text = f"### 가람은행 반짝모아 정기예금\n- 최고금리: 3.0%\n{other}\n- 최고금리: 9.9%"
+    report = read(text)
+    assert [str(i.claim.rate) for i in report.items] == ["3.0"]
+    assert CONFLICT not in [u.reason for u in report.unmatched]
+
+
+def test_sentence_bullet_keeps_the_product_block():
+    assert got("### 가람은행 반짝모아 정기예금\n- 누구나 가입할 수 있어요\n- 최고금리: 3.00%") == BANG
+
+
+@pytest.mark.parametrize("text", [
+    "이자에는 세금 15.4%가 붙습니다.",
+    "가람은행 이자소득세 15.4%",
+    "예금자보호 한도와 물가 상승률 2.0% 예금",
+    "요즘 기준은 2.5% 수준입니다.",
+])
+def test_lines_that_are_not_about_a_product_are_not_listed(text):
+    assert not read(text).unmatched
+
+
+@pytest.mark.parametrize("label", ["기본 2.0%", "2.0%"])
+def test_shortfall_line_when_rate_needs_no_condition(label):
+    r = post(f"가람은행 반짝모아 정기예금 {label}")
+    assert "우대조건 없이도 AI가 말한 이자를 받을 수 있습니다" in r.text
