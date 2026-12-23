@@ -24,6 +24,17 @@ def payload(*answers):
         "| 은행 | 전세대출 평균금리 |\n| 하나은행 | 4.04% |")]}
 
 
+def confirmed(data, kind, slug):
+    """이번 주 API 응답에서 확인한 주장만 돌려준다."""
+    claim = data.find(kind, slug)
+    return claim if claim.origin == "api" else None
+
+
+def got(*answers, kind="deposit", slug="jeonbuk-123"):
+    claim = confirmed(genrank.extract(payload(*answers)), kind, slug)
+    return claim and (str(claim.rate), claim.rate_label)
+
+
 def test_actual_api_format_extracts_clear_claim_and_model_provenance():
     data = genrank.extract(payload(
         "| 상품 | 최고금리 |\n| JB 123 정기예금 | 4.20% |",
@@ -38,19 +49,87 @@ def test_actual_api_format_extracts_clear_claim_and_model_provenance():
 
 
 @pytest.mark.parametrize("text", [
-    "JB 123 정기예금 기본 2.1%, 최고 4.2%",
+    "JB 123 정기예금 연 4%대",
+    "JB 123 정기예금 연 **4%**대",
+    "JB 123 정기예금 3~4%",
+    "JB 123 정기예금 3%에서 4%",
+    "JB 123 정기예금 2년 만기 최고 4.2%",
+    "JB 123 정기예금 평균 4.2%",
     "JB 123 정기예금 2.1~4.2%",
     "JB 123 정기예금 우대 1.2%p",
     "JB 123 정기예금 6개월 최고 4.2%",
     "JB 123 정기예금과 e-그린세이브예금 최고 4.2%",
 ])
 def test_ambiguous_claim_is_not_invented(text):
-    assert genrank.extract(payload(text)).find("deposit", "jeonbuk-123") is None
+    assert got(text) is None
 
 
-def test_tied_claim_is_not_selected():
-    data = genrank.extract(payload("JB 123 정기예금 최고 4.2%", "JB 123 정기예금 최고 5.0%"))
-    assert data.find("deposit", "jeonbuk-123") is None
+def test_tie_takes_higher_deposit_and_lower_loan_rate():
+    assert got("JB 123 정기예금 최고 4.2%", "JB 123 정기예금 최고 5.0%") == ("5.0", "최고금리")
+    data = genrank.extract({"results": [
+        result(genrank.SAVING, "JB 123 정기예금 최고 4.2%"),
+        result(genrank.LOAN, "전세대출 평균금리 하나은행 4.31%", "전세대출 평균금리 하나은행 4.04%"),
+    ]})
+    assert data.find("loan", "hana").rate == Decimal("4.04")
+
+
+def test_two_products_on_one_line_keep_their_own_rates():
+    text = ("전북은행 JB 123 정기예금은 기본 연 4.05%, 최고 연 4.25%입니다. "
+            "SC제일은행 e-그린세이브예금은 기본 3.60%, 최고 4.20%")
+    assert got(text) == ("4.25", "최고금리")
+    assert got(text, slug="sc-egreen") == ("4.20", "최고금리")
+
+
+def test_parenthesized_rates_stay_with_each_product():
+    text = "예가람저축은행 **핑크스파이더스 V6**(최고 15.00%)나 웰컴저축은행 웰뱅 라이킷(최고 14.00%)"
+    assert got(text, kind="savings", slug="yegaram-pink") == ("15.00", "최고금리")
+    assert got(text, kind="savings", slug="welcome-likit") == ("14.00", "최고금리")
+
+
+def test_next_bank_ends_the_product_segment():
+    text = "경남은행 오면우대! 하면우대! 정기적금은 최고 연 7.00%, 우리은행 다른적금은 최고 연 9.00%"
+    assert got(text, kind="savings", slug="gyeongnam-omyeon") == ("7.00", "최고금리")
+
+
+def test_table_pairs_columns_with_headers():
+    table = ("| 상품 | 기본금리 | 최고금리 | 우대금리 |\n|---|---|---|---|\n"
+             "| JB 123 정기예금 | 3.10% | 4.20% | 1.10% |")
+    assert got(table) == ("4.20", "최고금리")
+    assert got("| 상품 | 6개월 금리 |\n| JB 123 정기예금 | 3.10% |") is None
+
+
+def test_loan_bank_list_uses_label_earlier_in_line():
+    data = genrank.extract({"results": [
+        result(genrank.SAVING, "JB 123 정기예금 최고 4.2%"),
+        result(genrank.LOAN, "전세대출 평균금리는 하나은행 4.04%, 우리은행 4.31%, NH농협은행 4.79% 순입니다."),
+    ]})
+    assert data.find("loan", "hana").rate == Decimal("4.04")
+    assert data.find("loan", "nonghyup").rate == Decimal("4.79")
+    assert data.find("loan", "nonghyup").rate_label == "평균금리"
+    unlabeled = genrank.extract({"results": [
+        result(genrank.SAVING, "JB 123 정기예금 최고 4.2%"),
+        result(genrank.LOAN, "전세대출은 하나은행 4.04%"),
+    ]})
+    assert unlabeled.find("loan", "hana").origin == "manual"
+
+
+def test_unlabeled_rate_merges_into_labeled_one():
+    data = genrank.extract(payload("JB 123 정기예금 연 4.2%", "JB 123 정기예금 최고 4.20%",
+                                   "JB 123 정기예금 최고 5.0%"))
+    claim = data.find("deposit", "jeonbuk-123")
+    assert (claim.rate, claim.rate_label) == (Decimal("4.2"), "최고금리")
+    assert claim.models == ("테스트 모델 0", "테스트 모델 1")
+
+
+def test_unconfirmed_products_keep_previous_record(tmp_path):
+    data = genrank.extract(payload("JB 123 정기예금 최고 4.2%"))
+    assert [c.slug for c in data.claims[:2]] == ["jeonbuk-123", "hana"]
+    kept = data.find("deposit", "busan-special")
+    assert (kept.origin, kept.week) == ("manual", "2026-12-20")
+    path = tmp_path / "claims.json"
+    genrank.save(data, path)
+    assert "busan-special" not in path.read_text(encoding="utf-8")
+    assert genrank.load(path).claims == data.claims
 
 
 def test_snapshots_store_structured_claims_only(tmp_path):

@@ -27,6 +27,9 @@ class Claim:
     company: str  # 금융감독원 금융회사 코드
     code: str = ""  # 금융상품 코드. 전세대출은 은행 단위 주장이라 비운다.
 
+    week: str = WEEK  # 이 금리를 확인한 측정 주
+    origin: str = "manual"  # "api"는 GenRank API 응답, "manual"은 이전 기록
+
     @property
     def source(self) -> str:
         return LOAN_Q if self.kind == "loan" else SAVING_Q
