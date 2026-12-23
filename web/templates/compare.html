@@ -38,6 +38,12 @@
   </form>
   <p class="check-link"><a href="/check">받은 AI 답변이 있나요? 붙여 넣고 확인하기</a></p>
 </section>
+{% if path == "/" %}
+<section class="week-line" aria-label="이번 주 발견">
+  <p id="week-sentence" aria-live="polite"></p>
+  <a href="/week">이번 주 금리 모두 보기</a>
+</section>
+{% endif %}
 <section class="cash-story" aria-label="1년 이자 비교">
   <div class="result" aria-live="polite" aria-atomic="true">
     <p class="result-label">{{ "1년 내는 이자" if loan else "세금을 뺀 1년 이자" }}{% if not found %} · AI 금리 기준{% endif %}</p>

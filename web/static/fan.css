@@ -107,6 +107,21 @@
 .cash-fan dialog input {border-radius:10px}
 .dialog-actions {display:flex;justify-content:flex-end;gap:8px}
 .cash-fan :focus-visible {outline:3px solid var(--stamp);outline-offset:3px}
+.cash-fan .week-line {width:min(100%,800px);margin-inline:auto;text-align:center;font-size:14px}
+/* 문장이 늦게 채워져도 아래 내용이 밀리지 않게 자리를 잡아 둔다. */
+.week-line p {line-height:1.5;min-height:1.5em;font-weight:650}
+.week-line a {display:inline-flex;align-items:center;min-height:44px;font-weight:700;text-underline-offset:3px}
+.cash-fan.week main > * {width:min(100%,800px);margin-inline:auto}
+.week-headline {font-size:19px;font-weight:750;line-height:1.45}
+.week-list {list-style:none;margin:8px 0 0;padding:0;border-top:1px solid var(--ink)}
+.week-list > li {padding:14px 0;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
+.cash-fan .week-list h3 {font-size:17px;margin:0 0 6px}
+.week-list p {margin-top:3px}
+.week-list .verdict {font-weight:700}
+.week-list .loss {color:var(--loss)}
+.week-list .small {font-size:13px;color:var(--muted)}
+.week-list .links {display:flex;flex-wrap:wrap;column-gap:18px;font-size:13px;font-weight:700}
+.week-list .links a {display:inline-flex;align-items:center;min-height:44px}
 @media(max-width:1180px) and (min-width:801px) {
   .cash-fan > header,.cash-fan > main,.cash-fan > footer {width:calc(100% - 64px)}
   .composition {grid-template-columns:minmax(0,1fr) minmax(0,510px) minmax(0,1fr)}
@@ -119,6 +134,8 @@
   .cash-fan > main {gap:12px;padding-block:5px 22px}
   .cash-fan h1 {font-size:27px;line-height:1.25}
   .fan-intro p {font-size:12px;margin-top:4px}
+  .cash-fan .week-line {font-size:13px}
+  .week-line p {min-height:3em}
   .cash-fan .input-form {grid-template-columns:minmax(0,1fr) auto;gap:6px 8px}
   .cash-fan .input-form label:first-child {grid-column:1/-1}
   .cash-fan .input-form label {font-size:11px;gap:2px}

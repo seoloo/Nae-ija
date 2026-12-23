@@ -278,3 +278,12 @@ if (dialog) {
   });
 }
 draw(true);
+
+// 첫 화면의 이번 주 한 줄. 공시 조회를 기다리지 않도록 화면을 연 뒤에 채운다.
+const weekSentence = document.querySelector("#week-sentence");
+if (weekSentence) {
+  fetch("/week/summary", {cache: "no-store"})
+    .then(r => r.ok ? r.json() : null)
+    .then(body => { if (body && body.sentence) weekSentence.textContent = body.sentence; })
+    .catch(() => {}); // 실패하면 링크만 남긴다.
+}

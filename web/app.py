@@ -5,12 +5,12 @@ from urllib.parse import parse_qs
 
 import httpx
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 
-from web import fss, genrank, paste
+from web import fss, genrank, paste, week
 from web.claims import WEEK, Claim
 from web.compare import compare
 from web.interest import deposit_interest, loan_interest, savings_interest
@@ -267,6 +267,34 @@ def calculator(
     )
 
 
+@app.get("/week", response_class=HTMLResponse)
+def week_page(request: Request):
+    catalog = genrank.get_catalog()
+    items = week.rows(catalog, DEFAULT_AMOUNT)
+    return templates.TemplateResponse(
+        request,
+        "week.html",
+        {
+            "path": "/week",
+            "catalog": catalog,
+            "week": catalog.week,
+            "period": week.period(catalog),
+            "headline": week.headline(catalog, items),
+            "savings": [row for row in items if row.claim.kind != "loan"],
+            "loans": [row for row in items if row.claim.kind == "loan"],
+        },
+        headers=NO_STORE,
+    )
+
+
+@app.get("/week/summary")
+def week_summary():
+    """첫 화면이 열린 뒤에 채우는 한 줄."""
+    catalog = genrank.get_catalog()
+    sentence = week.headline(catalog, week.rows(catalog, DEFAULT_AMOUNT, loan=False))
+    return JSONResponse({"sentence": sentence}, headers=NO_STORE)
+
+
 @app.get("/health")
 def health():
     return {"ok": True}
@@ -275,19 +303,18 @@ def health():
 @app.get("/health/genrank")
 def health_genrank():
     """Diagnose the deployed API connection without returning credentials."""
-    from fastapi.responses import JSONResponse
     return JSONResponse(genrank.diagnostic(), headers={"Cache-Control": "no-store"})
 
 
 @app.get("/robots.txt", response_class=PlainTextResponse)
 def robots():
-    return f"User-agent: *\nAllow: /\nDisallow: /go\nDisallow: /health\nSitemap: {SITE}/sitemap.xml\n"
+    return f"User-agent: *\nAllow: /\nDisallow: /go\nDisallow: /health\nDisallow: /week/summary\nSitemap: {SITE}/sitemap.xml\n"
 
 
 @app.get("/sitemap.xml")
 def sitemap():
     catalog = genrank.get_catalog()
-    paths = ["/", "/check", "/calc"] + [f"/{c.kind}/{c.slug}/{DEFAULT_AMOUNT[c.kind]}" for c in catalog.claims]
+    paths = ["/", "/week", "/check", "/calc"] + [f"/{c.kind}/{c.slug}/{DEFAULT_AMOUNT[c.kind]}" for c in catalog.claims]
     xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(
         f"<url><loc>{SITE}{path}</loc></url>" for path in paths
     ) + "</urlset>"
