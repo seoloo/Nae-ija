@@ -119,6 +119,7 @@
   <button type="button" class="primary" id="copy">은행에 물어볼 질문 복사</button>
   {% if not loan %}<button type="button" class="secondary" id="maturity">만기일 등록</button>{% endif %}
   <button type="button" class="secondary" id="save" hidden>내 기기에 저장</button>
+  <button type="button" class="secondary" id="share" data-path="{{ share_path }}" data-title="{{ claim.title }} | 내 이자">링크 공유</button>
   <p class="feedback" id="feedback" role="status"></p>
   <p class="save-note" id="save-note" role="status" hidden>이 기기에만 저장됩니다.</p>
 </section>

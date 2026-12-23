@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 
-from web import fss, genrank, paste, week
+from web import fss, genrank, paste, share, week
 from web.claims import WEEK, Claim
 from web.compare import MONTHS, compare
 from web.interest import deposit_interest, loan_interest, savings_interest
@@ -112,6 +112,10 @@ def _compare_page(request: Request, catalog: genrank.Catalog, claim: Claim, amou
             "week": claim.week,
             "visual": visual,
             "keep": keep,
+            # 첫 화면은 사이트 공통 이미지를 쓰고, 공유 버튼은 상품 주소를 보낸다.
+            "share_path": f"/{claim.kind}/{claim.slug}/{r.amount}",
+            "share_image": "" if path == "/" else
+                f"/share/{claim.kind}/{claim.slug}/{r.amount}.png?v={claim.week}-{claim.rate}",
             "path": path,
             "error": error,
         },
@@ -328,6 +332,30 @@ def ai_interest(kind: str, slug: str, amount: str):
         },
         headers=NO_STORE,
     )
+
+
+@app.get("/share/{kind}/{slug}/{amount}.png")
+def share_image(kind: str, slug: str, amount: str):
+    """공유 미리보기 이미지. 공시는 조회하지 않고 AI가 말한 값만 넣는다."""
+    catalog = genrank.get_catalog()
+    claim = catalog.find(kind, slug)
+    if claim is None:
+        return PlainTextResponse("찾는 상품이 없습니다.", status_code=404)
+    value = _amount(amount)
+    if value is None:
+        return PlainTextResponse(AMOUNT_ERROR, status_code=422)
+    rate = templates.env.filters["rate"](claim.rate)
+    label = "금리" if claim.rate_label == "금리" else claim.rate_label
+    interest = KINDS[claim.kind][2](value, claim.rate, MONTHS)
+    money = ("매달 " if claim.kind == "savings" else "") + korean_won(value)
+    png = share.render(
+        claim.title,
+        f"AI가 말한 {label} {rate}",
+        f"{money} · AI 금리 기준",
+        f"{'1년 내는 이자' if claim.kind == 'loan' else '1년 세후 이자'} {interest:,}원",
+        f"출처 GenRank.com · {claim.week} 주 측정",
+    )
+    return Response(png, media_type="image/png", headers={"Cache-Control": "public, max-age=3600"})
 
 
 @app.get("/health")

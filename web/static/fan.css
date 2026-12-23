@@ -82,7 +82,7 @@
 .cash-fan .actions {display:flex;justify-content:center;align-items:center;gap:9px;flex-wrap:wrap}
 .cash-fan .secondary {background:transparent;color:var(--ink);border:1px solid #a9ab9c}
 .cash-fan .secondary:hover {background:#ece9df}
-.cash-fan .feedback {flex-basis:100%;font-size:13px;text-align:center;color:var(--muted)}
+.cash-fan .feedback {overflow-wrap:anywhere;flex-basis:100%;font-size:13px;text-align:center;color:var(--muted)}
 .feedback:empty {display:none}
 .cash-fan .evidence,.cash-fan .other,.cash-fan .method {padding-top:18px;border-top:1px solid var(--rule)}
 .cash-fan .evidence h2,.cash-fan .other h2,.cash-fan .method h2 {margin-bottom:9px}

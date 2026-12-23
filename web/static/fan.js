@@ -287,3 +287,23 @@ if (weekSentence) {
     .then(body => { if (body && body.sentence) weekSentence.textContent = body.sentence; })
     .catch(() => {}); // 실패하면 링크만 남긴다.
 }
+
+// 링크 공유. 공유 창이 없으면 주소를 복사한다.
+const shareButton = document.querySelector("#share");
+shareButton.addEventListener("click", async () => {
+  const url = new URL(shareButton.dataset.path, location.origin).href;
+  if (navigator.share) {
+    try {
+      await navigator.share({title: shareButton.dataset.title, url});
+      return;
+    } catch (e) {
+      if (e.name === "AbortError") return; // 사용자가 공유를 취소했다.
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    feedback.textContent = "주소를 복사했습니다. 원하는 곳에 붙여 넣어 주세요.";
+  } catch {
+    feedback.textContent = "주소를 복사하지 못했습니다. " + url;
+  }
+});
