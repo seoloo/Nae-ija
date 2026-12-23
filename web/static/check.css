@@ -1,5 +1,5 @@
 /* AI 답변 확인 화면. 색과 글자는 style.css, fan.css를 따른다. */
-.check main > * { width: min(100%, 800px); margin-inline: auto; }
+.cash-fan.check main > * { width: min(100%, 800px); margin-inline: auto; }
 .check-form { display: grid; gap: 8px; }
 .cash-fan .check-form label { font-weight: 650; }
 .cash-fan .check-form textarea, .cash-fan .check-form input {
