@@ -20,7 +20,7 @@
 {% block extra_head %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
-<header><a href="/">내 이자</a><a class="sub" href="/calc">직접 계산하기</a></header>
+<header><a href="/">내 이자</a><nav aria-label="메뉴"><a class="sub" href="/check">AI 답변 확인</a>&emsp;<a class="sub" href="/calc">직접 계산하기</a></nav></header>
 <main>
 {% block main %}{% endblock %}
 </main>

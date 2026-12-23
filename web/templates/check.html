@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}받은 AI 답변의 금리 확인하기 | 내 이자{% endblock %}
+{% block description %}AI에게 받은 답변을 붙여 넣으면 그 안의 예금, 적금, 전세대출 금리를 금융감독원 공시와 견주고 1년 이자 차이를 보여 줍니다.{% endblock %}
+{% block body_class %}cash-fan check{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="/static/fan.css">
+<link rel="stylesheet" href="/static/check.css">
+{% endblock %}
+{% block main %}
+<div class="fan-intro">
+  <h1>받은 AI 답변의 금리 확인하기</h1>
+  <p>AI가 말한 금리를 금융감독원 공시와 견줍니다.</p>
+</div>
+
+{% if result %}
+<section class="check-result" aria-label="확인 결과" aria-live="polite">
+  {% if result.all_failed %}
+    <p class="notice" role="status"><strong>공시를 불러오지 못했습니다</strong> · 잠시 뒤 다시 확인해 주세요.</p>
+    <button type="submit" form="check-form">다시 확인</button>
+  {% else %}
+    {% if result.failed %}
+      <p class="notice" role="status">{{ result.failed | join(", ") }} 공시를 불러오지 못해 확인하지 못했습니다.</p>
+    {% endif %}
+    {% if result.rows %}
+      <p class="summary">{% if result.compared %}찾은 예적금 금리 {{ result.compared }}개 중 우대조건 없이 받을 수 있는 금리는 {{ result.without_conditions }}개입니다.{% else %}찾은 금리는 {{ result.rows | length }}개입니다.{% endif %}</p>
+      <ol class="check-list">
+      {% for row in result.rows %}
+        {% set c = row.claim %}{% set f = row.found %}{% set r = row.r %}{% set loan = c.kind == "loan" %}
+        <li>
+          <h2>{{ c.title }} {% if not loan %}<span class="kind">{{ kinds[c.kind][0] }}</span>{% endif %}</h2>
+          <p>AI가 말한 {{ "금리 (종류 안 밝힘)" if c.rate_label == "금리" else c.rate_label }} <strong>{{ c.rate | rate }}</strong>{% if row.base_rate is not none %} · AI가 말한 기본금리 {{ row.base_rate | rate }}{% endif %}</p>
+          {% if not f %}
+            <p class="verdict">12개월 단리 공시가 없어 비교하지 않음</p>
+          {% else %}
+            <p>{% if loan %}공시 평균금리 {{ f.low | rate }}{% if f.high != f.low %} ~ {{ f.high | rate }}{% endif %}{% else %}공시 기본금리 {{ f.low | rate }} · 최고금리 {{ f.high | rate }}{% endif %}</p>
+            <p class="verdict">{% if not loan %}공시 {{ row.against }}와 견줌 · {% endif %}{{ r.verdict }}</p>
+            <p class="gap-line">{{ "매달 " if c.kind == "savings" }}{{ r.amount | kwon }} 기준 1년 {{ "이자" if loan else "세후 이자" }}:
+            {% if loan %}
+              AI 금리 {{ r.ai | won }}, 공시 평균 {{ r.low | won }}{% if r.high != r.low %} ~ {{ r.high | won }}{% endif %}
+            {% elif r.gap_low > 0 %}
+              공시 {{ row.against }}로는 <strong class="loss">{{ r.gap_low | won }} 적습니다</strong>
+            {% elif r.gap_low < 0 %}
+              공시 {{ row.against }}로는 <strong>{{ (r.gap_low | abs) | won }} 많습니다</strong>
+            {% else %}
+              <strong>차이 없음</strong>
+            {% endif %}
+            </p>
+            {% if r.capped %}<p class="small">가입 한도가 있어 {{ r.amount | kwon }}으로 계산했어요.</p>{% endif %}
+            {% if row.by_channel %}<p class="small">판매 채널별 상품 중 최고금리가 높은 상품 기준</p>{% endif %}
+            <p class="small">{{ f.month[:4] }}년 {{ f.month[4:] | int }}월 공시 · {{ "상품별 평균" if loan else "12개월 단리" }}</p>
+            {% if not loan %}
+              <details>
+                <summary>우대조건과 가입 대상</summary>
+                <blockquote>{{ f.conditions or "공시에 우대조건이 적혀 있지 않습니다." }}</blockquote>
+                {% if f.member %}<p>가입 대상: {{ f.member }}</p>{% endif %}
+              </details>
+            {% endif %}
+          {% endif %}
+          {% if row.seen %}
+            <p class="seen">GenRank 측정에서는 {{ row.seen.models | join(", ") }}이 {{ row.seen.rate | rate }}라고 답함 · {{ row.seen.week }} 주{% if row.seen.origin == "manual" %} · 이전 기록{% endif %}<br>
+            <a href="{{ row.seen.source }}">GenRank 질문 보기</a> · <a href="/{{ row.seen.kind }}/{{ row.seen.slug }}/{{ row.amount }}">이 상품 비교 화면</a></p>
+          {% endif %}
+        </li>
+      {% endfor %}
+      </ol>
+      {% if result.omitted %}<p class="small">결과는 20개까지 보여 줍니다. {{ result.omitted }}개는 빠졌습니다.</p>{% endif %}
+    {% else %}
+      <p class="summary">공시와 견줄 수 있는 금리를 찾지 못했습니다.</p>
+    {% endif %}
+    {% if result.unmatched %}
+      <h2>비교하지 않은 줄</h2>
+      <ul class="unmatched">
+      {% for u in result.unmatched %}<li><q>{{ u.text }}</q><span>{{ u.reason }}</span></li>{% endfor %}
+      </ul>
+    {% endif %}
+    {% if not result.rows %}
+      <p class="small">은행명, 상품명, 금리가 함께 적힌 답변을 붙여 넣어 주세요. 예: “○○은행 △△정기예금은 12개월 최고금리 연 □%입니다.”</p>
+    {% endif %}
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="check-input">
+  {% if error %}<p class="errors" role="alert" id="check-error">{{ error }}</p>{% endif %}
+  <form id="check-form" action="/check" method="post" class="check-form">
+    <label for="text">AI에게 받은 답변</label>
+    <textarea id="text" name="text" rows="10" required aria-describedby="check-help{% if error %} check-error{% endif %}">
+{{ text }}</textarea>
+    <p class="small" id="check-help">붙여 넣은 내용은 저장하지 않습니다. {{ "{:,}".format(max_text) }}자까지 넣을 수 있습니다.</p>
+    <details{% if bad_amount %} open{% endif %}>
+      <summary>계산에 쓸 금액 바꾸기</summary>
+      {% for key, item in kinds.items() %}
+        <label for="amount-{{ key }}">{{ item[0] }} · {{ item[1] }} (원)</label>
+        <input id="amount-{{ key }}" name="amount_{{ key }}" inputmode="numeric" value="{{ amounts[key] }}">
+      {% endfor %}
+    </details>
+    <button type="submit" id="check-submit">금리 확인하기</button>
+  </form>
+</section>
+<script>
+(() => {
+  const form = document.getElementById("check-form");
+  const button = document.getElementById("check-submit");
+  form.addEventListener("submit", () => { button.disabled = true; button.textContent = "공시 확인 중"; });
+  addEventListener("pageshow", () => { button.disabled = false; button.textContent = "금리 확인하기"; });
+})();
+</script>
+{% endblock %}

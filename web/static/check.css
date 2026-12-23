@@ -1,0 +1,26 @@
+/* AI 답변 확인 화면. 색과 글자는 style.css, fan.css를 따른다. */
+.check main > * { width: min(100%, 800px); margin-inline: auto; }
+.check-form { display: grid; gap: 8px; }
+.cash-fan .check-form label { font-weight: 650; }
+.cash-fan .check-form textarea, .cash-fan .check-form input {
+  width: 100%; min-width: 0; font: inherit; color: var(--ink); background: var(--field);
+  border: 1px solid #bdb8aa; border-radius: 12px; padding: 10px 13px;
+}
+.check-form textarea { resize: vertical; min-height: 200px; }
+.cash-fan .check-form input { min-height: 46px; }
+.check-form summary, .check-list summary { min-height: 44px; display: list-item; padding-block: 10px; cursor: pointer; }
+.check-form details label { display: block; margin: 8px 0 4px; font-size: 13px; }
+.check-result { display: grid; gap: 12px; overflow-wrap: anywhere; }
+.summary { font-size: 19px; font-weight: 750; line-height: 1.45; }
+.check-list, .unmatched { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--ink); }
+.check-list > li, .unmatched li { padding: 14px 0; border-bottom: 1px solid var(--rule); }
+.cash-fan .check-list h2 { font-size: 17px; margin-bottom: 6px; }
+.kind { font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.check-list p { margin-top: 3px; }
+.check-list .verdict { font-weight: 700; }
+.check-list .loss { color: var(--loss); }
+.check .small, .check-list .seen, .check-list details { font-size: 13px; color: var(--muted); }
+.check-list blockquote { color: var(--ink); border-left-width: 2px; }
+.unmatched q { display: block; }
+.unmatched span { font-size: 13px; color: var(--muted); }
+.cash-fan .check-result .notice { margin: 0; max-width: none; }

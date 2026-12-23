@@ -5,13 +5,14 @@
 
 import logging
 import os
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 import re
 
 import httpx
 
-from web.claims import Claim
+from web.claims import BANK, SAVINGS_BANK, Claim
 
 # httpx는 INFO 로그에 요청 주소를 남기는데, 그 안에 인증키가 들어 있다.
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -42,9 +43,10 @@ def _fetch_page(claim: Claim, page: int = 1) -> dict:
     params = {
         "auth": os.environ.get("FSS_API_KEY", ""),
         "topFinGrpNo": claim.group,
-        "financeCd": claim.company,
         "pageNo": page,
     }
+    if claim.company:  # 비우면 권역 전체를 조회한다.
+        params["financeCd"] = claim.company
     if not params["auth"]:
         raise Unavailable("인증키 없음")
     try:
@@ -141,3 +143,65 @@ def _lookup(claim: Claim, result: dict) -> Disclosure | None:
                 limit=limit,
             )
     return None
+
+
+# 붙여 넣은 답변을 견줄 때 쓰는 전체 조회. 결과는 그 요청 안에서만 쓰고 남기지 않는다.
+SOURCES = (
+    ("deposit", BANK), ("deposit", SAVINGS_BANK),
+    ("savings", BANK), ("savings", SAVINGS_BANK),
+    ("loan", BANK),
+)
+
+
+@dataclass(frozen=True)
+class Product:
+    kind: str
+    group: str
+    company: str
+    code: str  # 전세대출은 은행 단위라 비운다.
+    bank: str
+    name: str
+    found: Disclosure | None  # 비교할 수 있는 공시가 없으면 None
+
+
+@dataclass(frozen=True)
+class Listing:
+    products: tuple[Product, ...]
+    failed: tuple[tuple[str, str], ...]  # 조회하지 못한 (종류, 권역)
+
+
+def _products(kind: str, group: str) -> list[Product]:
+    query = Claim(kind, "", "", "", Decimal(0), "", (), group, "")
+    result = _fetch(query)
+    try:
+        base: dict[tuple[str, str], list] = {}
+        options: dict[tuple[str, str], list] = {}
+        for p in result["baseList"]:
+            key = (p["fin_co_no"], "" if kind == "loan" else p["fin_prdt_cd"])
+            base.setdefault(key, []).append(p)
+        for o in result["optionList"]:
+            key = (o["fin_co_no"], "" if kind == "loan" else o["fin_prdt_cd"])
+            options.setdefault(key, []).append(o)
+        products = []
+        for (company, code), rows in base.items():
+            claim = Claim(kind, "", "", "", Decimal(0), "", (), group, company, code)
+            found = _lookup(claim, {"baseList": rows, "optionList": options.get((company, code), [])})
+            name = "전세대출" if kind == "loan" else str(rows[0]["fin_prdt_nm"])
+            products.append(Product(kind, group, company, code, str(rows[0]["kor_co_nm"]), name, found))
+        return products
+    except (KeyError, TypeError, ValueError, AttributeError):
+        raise Unavailable("공시 응답 형식") from None
+
+
+def lookup_all(loan: bool) -> Listing:
+    """은행·저축은행 예적금 전체를 동시에 조회한다. loan이면 은행 전세대출도 조회한다."""
+    sources = [s for s in SOURCES if loan or s[0] != "loan"]
+    products, failed = [], []
+    with ThreadPoolExecutor(max_workers=len(sources)) as pool:
+        futures = [pool.submit(_products, *source) for source in sources]
+        for source, future in zip(sources, futures):
+            try:
+                products.extend(future.result())
+            except Unavailable:
+                failed.append(source)
+    return Listing(tuple(products), tuple(failed))

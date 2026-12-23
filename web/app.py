@@ -1,13 +1,16 @@
+from dataclasses import replace
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
+from urllib.parse import parse_qs
 
 import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.concurrency import run_in_threadpool
 
-from web import fss, genrank
+from web import fss, genrank, paste
 from web.claims import WEEK, Claim
 from web.compare import compare
 from web.interest import deposit_interest, loan_interest, savings_interest
@@ -24,6 +27,12 @@ KINDS = {
 }
 DEFAULT_AMOUNT = {"deposit": 10_000_000, "savings": 300_000, "loan": 200_000_000}
 AMOUNT_ERROR = "금액은 1원부터 100억 원까지 숫자로 적어 주세요."
+MAX_TEXT = 20_000  # 붙여 넣는 글의 최대 글자 수
+MAX_BODY = 250_000  # 한글 2만 자를 폼으로 보낸 크기보다 조금 크게 둔다.
+TOO_LONG = "붙여 넣은 글이 너무 깁니다. 20,000자까지 넣어 주세요."
+BAD_FORM = "보낸 내용을 읽지 못했습니다. 다시 붙여 넣어 주세요."
+NO_STORE = {"Cache-Control": "no-store"}
+FSS_SOURCE = {"020000": "은행", "030300": "저축은행"}
 
 app = FastAPI(title="내 이자", docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
@@ -121,6 +130,93 @@ def go(request: Request, product: str = "", amount: str = ""):
     return RedirectResponse(f"/{claim.kind}/{claim.slug}/{value}", status_code=303)
 
 
+def _check_page(request: Request, *, text: str = "", amounts: dict | None = None, status: int = 200, **context):
+    context = {"error": "", "result": None, "catalog": None} | context
+    typed = {kind: f"{value:,}" for kind, value in DEFAULT_AMOUNT.items()} | (amounts or {})
+    return templates.TemplateResponse(
+        request, "check.html", {"path": "/check", "text": text, "amounts": typed, "max_text": MAX_TEXT} | context,
+        status_code=status, headers=NO_STORE,
+    )
+
+
+def _result_row(item: paste.Item, amount: int, catalog: genrank.Catalog) -> dict:
+    """견줄 금리 종류에 맞춰 compare()에 넘기고, 화면에 쓸 값을 모은다."""
+    claim, found = item.claim, item.product.found
+    target, against = found, ""
+    if found and claim.kind != "loan":
+        if claim.rate_label == "최고금리":
+            target, against = replace(found, low=found.high), "최고금리"
+        else:
+            against = "기본금리"
+            if claim.rate_label == "기본금리":
+                target = replace(found, high=found.low)
+    seen = next((c for c in catalog.claims if (c.kind, c.company, c.code) == (claim.kind, claim.company, claim.code)), None)
+    return {
+        "claim": claim, "found": found, "r": compare(claim, amount, target) if found else None,
+        "against": against, "base_rate": item.base_rate, "by_channel": item.by_channel,
+        "seen": seen, "amount": amount,
+    }
+
+
+def _check(text: str, amounts: dict[str, int]) -> dict:
+    """공시를 조회해 결과를 만든다. 조회한 값은 이 함수 밖에 남기지 않는다."""
+    listing = fss.lookup_all("전세" in text)
+    failed = [f"{FSS_SOURCE[group]} {KINDS[kind][0]}" for kind, group in listing.failed]
+    if not listing.products and failed:
+        return {"result": {"all_failed": True}}
+    report = paste.extract(text, listing)
+    catalog = genrank.get_catalog() if report.items else None
+    rows = [_result_row(item, amounts[item.claim.kind], catalog) for item in report.items]
+    savings = [row for row in rows if row["found"] and row["claim"].kind != "loan"]
+    return {
+        "catalog": catalog,
+        "result": {
+            "rows": rows, "unmatched": report.unmatched, "omitted": report.omitted, "failed": failed,
+            "compared": len(savings),
+            "without_conditions": sum(row["claim"].rate <= row["found"].low for row in savings),
+        },
+    }
+
+
+async def _read_body(request: Request) -> bytes | None:
+    """제한 크기를 넘으면 나머지를 읽지 않고 None."""
+    body = bytearray()
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > MAX_BODY:
+            return None
+    return bytes(body)
+
+
+@app.get("/check", response_class=HTMLResponse)
+def check_form(request: Request):
+    return _check_page(request)
+
+
+@app.post("/check", response_class=HTMLResponse)
+async def check(request: Request):
+    """붙여 넣은 글은 저장하거나 로그에 남기거나 주소에 넣지 않는다."""
+    body = await _read_body(request)
+    if body is None:
+        return _check_page(request, status=422, error=TOO_LONG)
+    try:
+        form = {key: values[0] for key, values in parse_qs(
+            body.decode("ascii"), keep_blank_values=True, errors="strict", max_num_fields=10).items()}
+    except ValueError:
+        return _check_page(request, status=422, error=BAD_FORM)
+    text = form.get("text", "").replace("\r\n", "\n")
+    typed = {kind: form.get(f"amount_{kind}", f"{value:,}")[:30] for kind, value in DEFAULT_AMOUNT.items()}
+    page = {"text": text, "amounts": typed}
+    if len(text) > MAX_TEXT:
+        return _check_page(request, **page, status=422, error=TOO_LONG)
+    amounts = {kind: _amount(value) for kind, value in typed.items()}
+    if None in amounts.values():
+        return _check_page(request, **page, status=422, error=AMOUNT_ERROR, bad_amount=True)
+    if not text.strip() or not paste.has_rate(text):
+        return _check_page(request, **page, result={"rows": [], "unmatched": [], "failed": []})
+    return _check_page(request, **page, **await run_in_threadpool(_check, text, amounts))
+
+
 @app.get("/calc", response_class=HTMLResponse)
 def calculator(
     request: Request,
@@ -189,7 +285,7 @@ def robots():
 @app.get("/sitemap.xml")
 def sitemap():
     catalog = genrank.get_catalog()
-    paths = ["/", "/calc"] + [f"/{c.kind}/{c.slug}/{DEFAULT_AMOUNT[c.kind]}" for c in catalog.claims]
+    paths = ["/", "/check", "/calc"] + [f"/{c.kind}/{c.slug}/{DEFAULT_AMOUNT[c.kind]}" for c in catalog.claims]
     xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(
         f"<url><loc>{SITE}{path}</loc></url>" for path in paths
     ) + "</urlset>"
