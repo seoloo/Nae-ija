@@ -1,3 +1,4 @@
+import re
 from decimal import Decimal
 
 import httpx
@@ -206,3 +207,69 @@ def test_calculator_bad_input_is_explained(q):
 
 def test_calculator_input_is_escaped():
     assert "<script>" not in client.get("/calc", params={"amount": "<script>"}).text
+
+
+# 이번 주 미확인 상품, 출처 링크, 안내
+
+
+def plain(html):
+    """줄바꿈 방지용 span을 걷어낸다."""
+    return re.sub(r"</?span[^>]*>", "", html)
+
+
+def api_catalog(monkeypatch):
+    from dataclasses import replace
+    item = replace(BUSAN, rate=D("3.12"), week="2026-12-27", origin="api")
+    claims = (item,) + tuple(c for c in CLAIMS if c.slug != BUSAN.slug)
+    monkeypatch.setattr(genrank, "get_catalog", lambda: genrank.Catalog(claims, "2026-12-27", "api"))
+
+
+def test_unconfirmed_product_page_shows_record_week(monkeypatch):
+    api_catalog(monkeypatch)
+    r = client.get("/deposit/suhyup-first/1000000")
+    assert r.status_code == 200
+    assert "이번 주 답변에서는 확인되지 않아 2026-12-20 주 기록을 보여 줍니다" in r.text
+    confirmed = plain(client.get("/deposit/busan-special/1000000").text)
+    assert "이번 주 답변에서는 확인되지 않아" not in confirmed
+    assert "GenRank API 응답" in confirmed
+    assert "GenRank 질문 보기 · 2026-12-27 주" in confirmed
+    assert confirmed.index('value="deposit/busan-special"') < confirmed.index('value="deposit/suhyup-first"')
+
+
+def test_every_rate_has_a_question_link():
+    text = plain(client.get("/deposit/busan-special/1000000").text)
+    assert text.count("GenRank 질문 보기 · 2026-12-20 주") == len(CLAIMS)
+    assert "이전 기록" in text
+
+
+def test_retry_link_only_when_disclosure_fails(monkeypatch):
+    link = '<a href="/deposit/busan-special/1000000">다시 확인</a>'
+    assert link in client.get("/deposit/busan-special/1000000").text
+    disclose(monkeypatch, None)
+    assert link not in client.get("/deposit/busan-special/1000000").text
+
+
+def test_missing_product_page_offers_other_products():
+    r = client.get("/deposit/none/1000")
+    assert r.status_code == 404
+    assert 'href="/deposit/busan-special/10000000"' in r.text
+
+
+def test_share_image_alt_names_product_and_amount():
+    text = client.get("/deposit/busan-special/10000000").text
+    assert 'og:image:alt" content="부산은행 더(The) 특판 정기예금 1,000만 원, AI가 말한 이자 355,320원' in text
+
+
+def test_scenarios_are_radios_and_single_rate_has_plain_heading(monkeypatch):
+    disclose(monkeypatch, Disclosure("202612", D("2.1"), D("4.2")))
+    text = client.get("/").text
+    assert 'role="radiogroup"' in text and 'aria-checked="true"' in text and "aria-pressed" not in text
+    disclose(monkeypatch, Disclosure("202612", D("4.2"), D("4.2")))
+    text = client.get("/").text
+    assert '<h2 id="condition-heading">공시 금리</h2>' in text and "radiogroup" not in text
+
+
+def test_client_script_guards_submit_and_note_grouping():
+    js = client.get("/static/fan.js").text
+    for text in ("공시 확인 중", "pageshow", "largest <= 500000 ? 1"):
+        assert text in js

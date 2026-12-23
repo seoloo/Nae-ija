@@ -89,7 +89,7 @@ def _compare_page(request: Request, catalog: genrank.Catalog, claim: Claim, amou
             "r": r,
             "catalog": catalog,
             "claims": catalog.claims,
-            "week": catalog.week,
+            "week": claim.week,
             "visual": visual,
             "path": path,
             "error": error,
@@ -213,7 +213,7 @@ def product(request: Request, kind: str, slug: str, amount: str):
     catalog = genrank.get_catalog()
     claim = catalog.find(kind, slug)
     if claim is None:
-        return templates.TemplateResponse(request, "missing.html", {"path": "/"}, status_code=404)
+        return templates.TemplateResponse(request, "missing.html", {"path": "/", "claims": catalog.claims}, status_code=404)
     value = _amount(amount)
     if value is None:
         base = DEFAULT_AMOUNT[kind]

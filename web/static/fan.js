@@ -7,7 +7,8 @@ const rateText = n => Number(n).toLocaleString("ko-KR", {minimumFractionDigits:2
 const isLoan = data.kind === "loan";
 const largest = Math.max(data.ai, data.low, data.high);
 // At large amounts one illustration represents a labeled bundle of banknotes.
-const groupSize = Math.max(1, Math.ceil(largest / 350000));
+// Up to 500,000 won every banknote is drawn; only larger amounts are bundled.
+const groupSize = largest <= 500000 ? 1 : Math.ceil(largest / 350000);
 const U = 50000 * groupSize, N = Math.ceil(largest / U), PAD = 60;
 let scenario = "low";
 const rnd = i => Math.abs(Math.sin((i + 3) * 91.7) * 1e4) % 1;
@@ -25,7 +26,11 @@ let cx = view, G, k0 = 0, k1 = 0, tc = -9, seen = true, raf = 0;
 function size() {
   const s = getComputedStyle(sc), v = n => parseFloat(s.getPropertyValue(n));
   const d = Math.min(2, devicePixelRatio || 1), nw = v("--nw"), nh = nw * 247 / 560;
-  G = {nw, nh, spread: v("--spread"), gap: v("--bill-gap"), d,
+  // Shrink the whole pile when its widest form would not fit the scene.
+  const spread = v("--spread"), gap = v("--bill-gap");
+  const widest = nw * 2 + gap + Math.max(0, N - 2) * spread;
+  const fit = Math.min(1, (sc.clientWidth - 8) / widest);
+  G = {nw: nw * fit, nh: nh * fit, spread: spread * fit, gap: gap * fit, d,
     width: sc.clientWidth, height: sc.clientHeight,
     W: sc.clientWidth + PAD * 2, H: sc.clientHeight + PAD * 2};
   cv.width = lay.width = Math.ceil(G.W * d);
@@ -44,7 +49,8 @@ function positionFor(i, k) {
   const x0 = (width - span) / 2, y0 = (height - nh) / 2 + nh * .10;
   if (i < full) {
     const depth = full - 1 - i;
-    return {x: x0 + i * spread, y: y0 - depth * nh * .046, angle: -depth * 1.5 * Math.PI / 180};
+    const tilt = Math.min(1.5, 7 / Math.max(1, full - 1));
+    return {x: x0 + i * spread, y: y0 - depth * nh * .046, angle: -depth * tilt * Math.PI / 180};
   }
   return {x: x0 + pile + space, y: y0 + nh * .035, angle: .027};
 }
@@ -166,14 +172,40 @@ function draw(first = false) {
     countLabel.append(" + ", remainder);
   }
   if (groupSize > 1) countLabel.append(" · 그림 1개는 " + groupSize.toLocaleString("ko-KR") + "장 묶음");
-  document.querySelectorAll("[data-scenario]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.scenario === scenario)));
+  document.querySelectorAll("[data-scenario]").forEach(b => {
+    const on = b.dataset.scenario === scenario;
+    b.setAttribute("aria-checked", String(on));
+    b.tabIndex = on ? 0 : -1;
+  });
   setNotes(total / U, first);
 }
-document.querySelectorAll("[data-scenario]").forEach(b => b.addEventListener("click", () => {
+const options = [...document.querySelectorAll("[data-scenario]")];
+function choose(b) {
   if (!data.checked || scenario === b.dataset.scenario) return;
   scenario = b.dataset.scenario;
   draw();
-}));
+}
+options.forEach((b, i) => {
+  b.addEventListener("click", () => choose(b));
+  b.addEventListener("keydown", e => {
+    const step = {ArrowRight:1, ArrowDown:1, ArrowLeft:-1, ArrowUp:-1}[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const next = options[(i + step + options.length) % options.length];
+    next.focus();
+    choose(next);
+  });
+});
+const form = document.querySelector(".input-form");
+const submit = form.querySelector('[type="submit"]');
+const submitText = submit.textContent;
+form.addEventListener("submit", e => {
+  if (submit.disabled) { e.preventDefault(); return; }
+  submit.disabled = true;
+  submit.textContent = "공시 확인 중";
+});
+// Restore the button when the page comes back from the back/forward cache.
+addEventListener("pageshow", () => { submit.disabled = false; submit.textContent = submitText; });
 const product = document.querySelector("#product");
 const principal = document.querySelector("#principal");
 const defaultAmounts = {deposit:10000000,savings:300000,loan:200000000};
