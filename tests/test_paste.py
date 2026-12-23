@@ -361,6 +361,13 @@ def test_common_name_in_table_is_read_from_the_product_cell():
     assert got(text) == [("다온저축은행", "정기예금", "3.1", "금리")]
 
 
+def test_row_out_of_step_with_header_does_not_name_the_rate():
+    head = "| 구분 | 상품 | 기본금리 | 최고금리 | 특징 |\n"
+    assert got(head + "| 적금 | 다온저축은행 정기예금 | 3.1% | 안정적 |") == [("다온저축은행", "정기예금", "3.1", "금리")]
+    assert got(head + "| 적금 | 다온저축은행 정기예금 | 3.1% | 3.1% | 안정적 |") == [("다온저축은행", "정기예금", "3.1", "최고금리")]
+    assert got("### 전세대출\n| 은행 | 평균금리 | 특징 |\n| 가람은행 | 4.2% |") == []
+
+
 @pytest.mark.parametrize("row", [
     "| 정기예금 | 다온저축은행 | 모르는특판 | 3.9% |",  # 일반 명칭이 은행 칸 앞에만 있다
     "| 다온저축은행 | 정기예금 | 모르는특판 | 3.9% |",  # 상품 칸은 모르는 이름이다

@@ -508,10 +508,12 @@ class _Reader:
     def _row(self, number, line, cells, header, columns, mentions, banks, above):
         """표의 한 행. 머리글과 같은 열의 숫자를 짝짓는다."""
         rates = []
+        # 칸이 빠졌거나 많은 행은 머리글과 어긋날 수 있어 열 이름으로 금리 종류를 정하지 않는다.
+        aligned = len(cells) == len(columns)
         for cell, column in zip(cells, columns):
             if column:
                 for before, rate in _rates(cell[:SPAN]):
-                    label = _label_in(before) or column
+                    label = _label_in(before) or (column if aligned else "금리")
                     if label in DEPOSIT_LABELS:
                         rates.append((rate, label))
         if not rates:
@@ -544,7 +546,8 @@ class _Reader:
                 for cell, column in zip(cells, columns):
                     if column:
                         for before, rate in _rates(cell[:SPAN]):
-                            found += [(c, rate, _label_in(before) or column) for c in next(iter(companies))]
+                            found += [(c, rate, _label_in(before) or (column if len(cells) == len(columns) else ""))
+                                      for c in next(iter(companies))]
         else:
             for i, bank in enumerate(banks):
                 following = banks[i + 1].start if i + 1 < len(banks) else len(line)
