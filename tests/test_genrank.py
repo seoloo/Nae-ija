@@ -73,6 +73,13 @@ def test_api_fetch_auth_and_params(monkeypatch):
     assert genrank.fetch("test-key").origin == "api"
 
 
+def test_api_error_reports_status_without_response_or_key(monkeypatch):
+    monkeypatch.setattr(httpx, "get", lambda *args, **kwargs:
+        httpx.Response(401, json={"error": "secret-test-key"}))
+    with pytest.raises(genrank.Unavailable, match="http_401"):
+        genrank.fetch("secret-test-key")
+
+
 def test_failed_refresh_uses_marked_stale_snapshot(monkeypatch, tmp_path):
     path = tmp_path / "claims.json"
     catalog = genrank.extract(payload("JB 123 정기예금 최고 4.2%"))

@@ -158,6 +158,14 @@ def test_health_is_not_shadowed_by_product_address():
     assert client.get("/health").json() == {"ok": True}
 
 
+def test_genrank_health_reports_catalog_without_key():
+    r = client.get("/health/genrank")
+    assert r.status_code == 200
+    assert r.json()["origin"] == "manual"
+    assert r.json()["claims"] == len(CLAIMS)
+    assert r.headers["Cache-Control"] == "no-store"
+
+
 def test_sitemap_and_robots():
     assert "https://nae-ija.vercel.app/deposit/busan-special/10000000" in client.get("/sitemap.xml").text
     assert "Sitemap: https://nae-ija.vercel.app/sitemap.xml" in client.get("/robots.txt").text

@@ -174,6 +174,13 @@ def health():
     return {"ok": True}
 
 
+@app.get("/health/genrank")
+def health_genrank():
+    """Diagnose the deployed API connection without returning credentials."""
+    from fastapi.responses import JSONResponse
+    return JSONResponse(genrank.diagnostic(), headers={"Cache-Control": "no-store"})
+
+
 @app.get("/robots.txt", response_class=PlainTextResponse)
 def robots():
     return f"User-agent: *\nAllow: /\nDisallow: /go\nDisallow: /health\nSitemap: {SITE}/sitemap.xml\n"

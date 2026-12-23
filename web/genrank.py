@@ -8,6 +8,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 import json
+import logging
 import os
 import re
 import tempfile
@@ -59,6 +60,8 @@ MANUAL = Catalog(tuple(CLAIMS), WEEK, "manual")
 _lock = threading.Lock()
 _cached: Catalog | None = None
 _next_check = 0.0
+_last_error: str | None = None
+_logger = logging.getLogger(__name__)
 
 
 def _normalize(value: str) -> str:
@@ -158,9 +161,9 @@ def fetch(key: str) -> Catalog:
                              params={"slugs": f"{SAVING},{LOAN}", "language": "ko"},
                              timeout=8)
         if response.status_code != 200:
-            raise Unavailable("API 응답 실패")
+            raise Unavailable(f"http_{response.status_code}")
         result = extract(response.json())
-        return replace(result, stale=response.headers.get("X-GenRank-Stale", "").lower() in ("1", "true"))
+        return replace(result, stale=bool(response.headers.get("X-GenRank-Stale")))
     except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError, ImportError) as exc:
         raise Unavailable(type(exc).__name__) from None
 
@@ -218,18 +221,19 @@ def load(path: Path) -> Catalog | None:
 
 def get_catalog() -> Catalog:
     """같은 측정 주에는 캐시를 사용하고 새 주에 갱신한다."""
-    global _cached, _next_check
+    global _cached, _next_check, _last_error
     with _lock:
         now = time.monotonic()
         if _cached is not None and now < _next_check:
             return _cached
         path = _path()
         previous = (_cached if _cached and _cached.origin == "api" else None) or load(path)
-        key = os.getenv("GENRANK_API_KEY")
+        key = os.getenv("GENRANK_API_KEY", "").strip().strip("\"'")
         # The API measures weekly. Reuse the same week's snapshot, including
         # in a newly started worker, rather than spending quota on every visit.
         if previous and not previous.stale and key and previous.week >= _expected_week():
             _cached, _next_check = previous, now + 21600
+            _last_error = None
             return _cached
         # If a new measurement has not arrived yet, throttle cold-start
         # requests too. A later request will retry after six hours.
@@ -245,14 +249,33 @@ def get_catalog() -> Catalog:
             try:
                 received = fetch(key)
                 _cached = replace(received, stale=received.stale or received.week < _expected_week())
+                _last_error = None
                 try:
                     save(_cached, path)
                 except OSError:
                     pass  # 읽기 전용 배포에서도 메모리 캐시는 계속 사용한다.
                 _next_check = now + 21600
                 return _cached
-            except Unavailable:
-                pass
+            except Unavailable as exc:
+                # The user-facing status and runtime log contain only a fixed
+                # reason/type or HTTP status, never response text or the key.
+                _last_error = str(exc)
+                _logger.warning("GenRank refresh failed: %s", _last_error)
+        else:
+            _last_error = "key_missing"
         _cached = replace(previous, stale=True) if previous else MANUAL
         _next_check = now + 900
         return _cached
+
+
+def diagnostic() -> dict:
+    """Safe status of the cached API attempt. Does not bypass the refresh TTL."""
+    catalog = get_catalog()
+    return {
+        "ok": catalog.origin == "api",
+        "origin": catalog.origin,
+        "week": catalog.week,
+        "claims": len(catalog.claims),
+        "stale": catalog.stale,
+        "reason": _last_error,
+    }
