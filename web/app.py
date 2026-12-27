@@ -77,21 +77,29 @@ def _choices(catalog: genrank.Catalog, viewing: Claim | None = None) -> list[tup
     return [group for group in groups if group[2]]
 
 
-def _first(catalog: genrank.Catalog) -> Claim:
-    """첫 화면 상품. 부산은행 특판이 있으면 그것, 없으면 예금의 첫 상품."""
+def _first(catalog: genrank.Catalog) -> week.Row:
+    """첫 화면 상품. 이번 주 예금 중 AI가 말한 금리와 공시 기본금리의 이자 차이가 가장 큰 상품.
+
+    견준 예금이 하나도 없으면 부산은행 특판, 그것도 없으면 예금의 첫 상품을 보여 준다.
+    조회한 결과를 함께 돌려주어 같은 상품을 다시 조회하지 않는다.
+    """
+    this_week = tuple(c for c in catalog.claims if c.kind == "deposit" and c.origin == catalog.origin)
+    items = sorted(week.rows(replace(catalog, claims=this_week), DEFAULT_AMOUNT), key=lambda row: row.claim.title.casefold())
+    compared = [row for row in items if row.found]
+    if compared:
+        return max(compared, key=lambda row: row.r.gap_low)
     current = [c for c in catalog.claims if c.origin == catalog.origin] or list(catalog.claims)
     busan = next((c for c in current if (c.kind, c.slug) == ("deposit", "busan-special")), None)
     deposits = sorted((c for c in current if c.kind == "deposit"), key=lambda c: c.title.casefold())
-    return busan or (deposits or current)[0]
+    claim = busan or (deposits or current)[0]
+    return next((row for row in items if row.claim == claim), None) or week.row(claim, DEFAULT_AMOUNT[claim.kind])
 
 
-def _compare_page(request: Request, catalog: genrank.Catalog, claim: Claim, amount: int, path: str, error: str = "", typed: str = ""):
-    found, failed = None, False
-    try:
-        found = fss.lookup(claim)
-    except fss.Unavailable:
-        failed = True
-    r = compare(claim, amount, found)
+def _compare_page(request: Request, catalog: genrank.Catalog, claim: Claim, amount: int, path: str, error: str = "", typed: str = "",
+                  row: week.Row | None = None):
+    row = row or week.row(claim, amount)
+    found, failed = row.found, row.reason == week.FAILED
+    r = row.r or compare(claim, amount, None)
     visual = {
         "ai": r.ai,
         "low": r.low if found else r.ai,
@@ -143,8 +151,8 @@ def _compare_page(request: Request, catalog: genrank.Catalog, claim: Claim, amou
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):
     catalog = genrank.get_catalog()
-    claim = _first(catalog)
-    return _compare_page(request, catalog, claim, DEFAULT_AMOUNT[claim.kind], "/")
+    row = _first(catalog)
+    return _compare_page(request, catalog, row.claim, DEFAULT_AMOUNT[row.claim.kind], "/", row=row)
 
 
 @app.get("/go")

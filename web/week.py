@@ -29,7 +29,7 @@ class Row:
         return self.found is not None and self.claim.rate <= self.found.low
 
 
-def _row(claim: Claim, amount: int) -> Row:
+def row(claim: Claim, amount: int) -> Row:
     try:
         found = fss.lookup(claim)
     except fss.Unavailable:
@@ -54,10 +54,10 @@ def rows(catalog: genrank.Catalog, amounts: dict[str, int], loan: bool = True) -
 
     def look(group: list[Claim]) -> list[Row]:
         with fss.shared():
-            return [_row(c, amounts[c.kind]) for c in group]
+            return [row(c, amounts[c.kind]) for c in group]
 
     with ThreadPoolExecutor(max_workers=min(MAX_LOOKUPS, len(banks))) as pool:
-        done = {(row.claim.kind, row.claim.slug): row for group in pool.map(look, banks.values()) for row in group}
+        done = {(r.claim.kind, r.claim.slug): r for group in pool.map(look, banks.values()) for r in group}
     return [done[c.kind, c.slug] for c in claims]
 
 

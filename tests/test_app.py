@@ -120,6 +120,7 @@ def test_lookup_failure_does_not_leak_key(monkeypatch):
 
 
 def test_home_shows_gap_and_sources(monkeypatch):
+    monkeypatch.setattr(genrank, "get_catalog", lambda: genrank.Catalog((BUSAN,), BUSAN.week, "manual"))
     disclose(monkeypatch, Disclosure("202612", D("2.1"), D("4.2"), "신규고객 1.40%p"))
     r = client.get("/")
     assert r.status_code == 200

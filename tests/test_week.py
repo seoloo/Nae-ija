@@ -111,10 +111,47 @@ def test_home_has_link_but_no_server_side_sentence(fake):
     r = client.get("/")
     assert 'href="/week">이번 주 금리 모두 보기' in r.text
     assert '<p id="week-sentence" aria-live="polite"></p>' in r.text
-    assert len(fake) == 1
+    # 이번 주 예금만 한 번씩 조회하고, 고른 상품을 다시 조회하지 않는다.
+    assert sorted(fake) == ["busan-special", "jeonbuk-123", "sc-egreen", "suhyup-first"]
     assert 'id="week-sentence"' not in client.get("/deposit/busan-special/1000000").text
 
 
 def test_week_is_in_sitemap_and_summary_is_blocked():
     assert "<loc>https://nae-ija.vercel.app/week</loc>" in client.get("/sitemap.xml").text
     assert "Disallow: /week/summary" in client.get("/robots.txt").text
+
+
+def home_product():
+    return client.get("/").text.split('id="share" data-path="')[1].split('"')[0]
+
+
+def test_home_opens_with_the_largest_gap_this_week(monkeypatch):
+    assert home_product() == "/deposit/busan-special/10000000"
+    rates = {"busan-special": found("4.00"), "suhyup-first": found("2.90"), "jeonbuk-123": found("2.50"),
+             "sc-egreen": fss.Unavailable("test"), "jeonbuk-direct": found("0.10"), "hana": found("9")}
+
+    def lookup(c):
+        if isinstance(rates[c.slug], Exception):
+            raise rates[c.slug]
+        return rates[c.slug]
+
+    monkeypatch.setattr(fss, "lookup", lookup)
+    # 이전 기록(jeonbuk-direct)은 차이가 더 커도 고르지 않는다.
+    assert home_product() == "/deposit/jeonbuk-123/10000000"
+
+
+@pytest.mark.parametrize("value", [None, fss.Unavailable("test")])
+def test_home_falls_back_when_no_deposit_could_be_compared(monkeypatch, value):
+    looked = []
+
+    def lookup(c):
+        looked.append(c.slug)
+        if isinstance(value, Exception):
+            raise value
+        return value
+
+    monkeypatch.setattr(fss, "lookup", lookup)
+    text = client.get("/").text
+    assert 'data-path="/deposit/busan-special/10000000"' in text
+    assert ("공시에서 확인 안 됨" if value is None else "공시를 불러오지 못했습니다") in text
+    assert len(looked) == len(set(looked))
