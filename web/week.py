@@ -85,7 +85,7 @@ def short_headline(catalog: genrank.Catalog, items: list[Row]) -> str | None:
     count = sum(not row.without_conditions for row in compared)
     if not count:
         return None
-    return f"{period(catalog)} AI가 말한 금리 {len(compared)}개 중 {count}개는 조건 없이 못 받아요"
+    return f"{period(catalog)} AI 금리 {len(compared)}개 중 {count}개, 조건 없인 못 받아요"
 
 
 def largest_gaps(items: list[Row], count: int = 3) -> list[Row]:

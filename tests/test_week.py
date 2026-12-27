@@ -103,7 +103,7 @@ def test_home_shows_finding_in_first_html(fake):
     r = client.get("/")
     assert 'href="/week">이번 주 금리 모두 보기' in r.text
     assert SENTENCE in r.text
-    assert "이번 주 AI가 말한 금리 2개 중 1개는 조건 없이 못 받아요" in r.text
+    assert "이번 주 AI 금리 2개 중 1개, 조건 없인 못 받아요" in r.text
     section = r.text.split('id="week-finding"')[1].split("</section>")[0]
     # 차이가 없는 상품(수협은행)은 빼고, 금리마다 GenRank 질문 링크와 측정 주를 붙인다.
     assert section.count("<li>") == section.count("GenRank 질문 보기 · 2026-12-20 주") == 1
