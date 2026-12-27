@@ -279,8 +279,27 @@ def test_scenarios_are_radios_and_single_rate_has_plain_heading(monkeypatch):
 
 def test_client_script_guards_submit_and_note_grouping():
     js = client.get("/static/fan.js").text
-    for text in ("공시 확인 중", "pageshow", "largest <= 500000 ? 1"):
+    for text in ("공시 확인 중", "pageshow", "paintNotes", "prefers-reduced-motion"):
         assert text in js
+    text = client.get("/loan/hana/200000000").text
+    assert "그림 1개는" in text
+    assert 0 < text.count('class="note-slot') <= 10
+
+
+def test_banknote_slots_use_server_amounts_and_a_fractional_gap(monkeypatch):
+    found = Disclosure("202612", D("3.9"), D("4.2"))
+    disclose(monkeypatch, found)
+    expected = compare(BUSAN, 10_000_000, found)
+    text = client.get("/deposit/busan-special/10000000").text
+    slots = re.findall(r'class="note-slot" data-start="(\d+)" data-capacity="(\d+)" data-empty="\w+" style="--capacity:[^;]+;--filled:([^"]+)"', text)
+    assert slots
+    capacities = [int(capacity) for _, capacity, _ in slots]
+    assert sum(capacities) == expected.ai
+    assert sum(int(capacity) * float(fill) for _, capacity, fill in slots) == pytest.approx(expected.low)
+    assert [int(start) for start, _, _ in slots] == [sum(capacities[:i]) for i in range(len(slots))]
+    assert sum(float(fill) < 1 for _, _, fill in slots) == 1
+    assert '빈 자리 · 못 받는 이자' in text
+    assert text.index('id="gap-value"') < text.index('id="sc"') < text.index('class="conditions"')
 
 
 # 오만 원권 안내

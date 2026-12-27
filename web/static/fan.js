@@ -5,143 +5,38 @@ const feedback = document.querySelector("#feedback");
 const won = n => n.toLocaleString("ko-KR") + "원";
 const rateText = n => Number(n).toLocaleString("ko-KR", {minimumFractionDigits:2,maximumFractionDigits:10}) + "%";
 const isLoan = data.kind === "loan";
-const largest = Math.max(data.ai, data.low, data.high);
-// At large amounts one illustration represents a labeled bundle of banknotes.
-// Up to 500,000 won every banknote is drawn; only larger amounts are bundled.
-const groupSize = largest <= 500000 ? 1 : Math.ceil(largest / 350000);
-const U = 50000 * groupSize, N = Math.ceil(largest / U), PAD = 60;
+// The slots and their initial fill are in the server HTML. Only repaint the
+// fill fraction when the user switches between server-calculated scenarios.
 let scenario = "low";
-const rnd = i => Math.abs(Math.sin((i + 3) * 91.7) * 1e4) % 1;
-const cl = v => Math.max(0, Math.min(1, v));
-const ease = p => 1 - (1 - p) ** 3;
-const part = (k, i) => cl(k - i);
-const cv = document.createElement("canvas");
-cv.id = "cv";
-cv.setAttribute("aria-hidden", "true");
-sc.append(cv);
 const still = matchMedia("(prefers-reduced-motion: reduce)");
-const view = cv.getContext("2d"), lay = document.createElement("canvas"), air = lay.getContext("2d");
-const img = new Image();
-let cx = view, G, k0 = 0, k1 = 0, tc = -9, seen = true, raf = 0;
-function size() {
-  const s = getComputedStyle(sc), v = n => parseFloat(s.getPropertyValue(n));
-  const d = Math.min(2, devicePixelRatio || 1), nw = v("--nw"), nh = nw * 247 / 560;
-  // Shrink the whole pile when its widest form would not fit the scene.
-  const spread = v("--spread"), gap = v("--bill-gap");
-  const widest = nw * 2 + gap + Math.max(0, N - 2) * spread;
-  const fit = Math.min(1, (sc.clientWidth - 8) / widest);
-  G = {nw: nw * fit, nh: nh * fit, spread: spread * fit, gap: gap * fit, d,
-    width: sc.clientWidth, height: sc.clientHeight,
-    W: sc.clientWidth + PAD * 2, H: sc.clientHeight + PAD * 2};
-  cv.width = lay.width = Math.ceil(G.W * d);
-  cv.height = lay.height = Math.ceil(G.H * d);
-  cv.style.width = G.W + "px";
-  cv.style.height = G.H + "px";
+const slots = [...sc.querySelectorAll(".note-slot")];
+let sceneRevision = 0;
+const clamp = value => Math.max(0, Math.min(1, value));
+function paintNotes(total) {
+  slots.forEach(slot => {
+    const capacity = Number(slot.dataset.capacity);
+    const filled = clamp((total - Number(slot.dataset.start)) / capacity);
+    slot.style.setProperty("--filled", String(filled));
+    slot.dataset.empty = String(filled === 0);
+  });
 }
-// Each complete banknote is layered behind the next like a small cash fan.
-// The fractional banknote is always drawn separately, at its true width.
-function positionFor(i, k) {
-  const {nw, nh, spread, gap, width, height} = G;
-  const full = Math.floor(k), fraction = k - full;
-  const pile = full ? nw + (full - 1) * spread : 0;
-  const space = full && fraction > 0 ? gap : 0;
-  const span = pile + space + fraction * nw;
-  const x0 = (width - span) / 2, y0 = (height - nh) / 2 + nh * .10;
-  if (i < full) {
-    const depth = full - 1 - i;
-    const tilt = Math.min(1.5, 7 / Math.max(1, full - 1));
-    return {x: x0 + i * spread, y: y0 - depth * nh * .046, angle: -depth * tilt * Math.PI / 180};
-  }
-  return {x: x0 + pile + space, y: y0 + nh * .035, angle: .027};
-}
-function mixPosition(a, b, p) {
-  return {x: a.x + (b.x - a.x) * p, y: a.y + (b.y - a.y) * p, angle: a.angle + (b.angle - a.angle) * p};
-}
-function note(i, t, f, gust, fly, pos) {
-  const {nw, nh, d} = G;
-  const ph = rnd(i) * Math.PI * 2;
-  const A = still.matches ? 0 : nh * (.045 + .075 * gust + .1 * fly);
-  const n = Math.max(16, Math.round(nw / 5)), w = nw / n;
-  const X = PAD + pos.x + fly * nw * (.35 + .3 * rnd(i));
-  const Y = PAD + pos.y - fly * nh * (.7 + .5 * rnd(i + 5));
-  const rot = pos.angle + fly * (rnd(i + 2) - .3) * .7, c = Math.cos(rot), s = Math.sin(rot);
-  const wave = u => {
-    const e = .25 + .75 * u, q = u * 7.2 - t * Math.PI + ph;
-    return [A * e * Math.sin(q), A * e * 7.2 / nw * Math.cos(q)];
-  };
-  const end = f * nw;
-  const M = (x, y, k) => cx.setTransform(d * (c - s * k), d * (s + c * k), -d * s, d * c,
-    d * (X + c * x - s * y), d * (Y + s * x + c * y));
-  if (fly) {
-    cx = air; cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, lay.width, lay.height);
-  }
-  const shape = () => {
-    cx.beginPath();
-    for (let j = 0; j <= n; j++) { const x = j / n * end; cx.lineTo(x, wave(x / nw)[0]); }
-    for (let j = n; j >= 0; j--) { const x = j / n * end; cx.lineTo(x, wave(x / nw)[0] + nh); }
-    cx.closePath();
-  };
-  cx.save(); cx.setTransform(d * c, d * s, -d * s, d * c, d * X, d * Y);
-  cx.shadowColor = "rgba(15,20,16,.32)"; cx.shadowBlur = nh * .075 * d; cx.shadowOffsetY = nh * .045 * d;
-  cx.fillStyle = "#d9b65a"; shape(); cx.fill(); cx.restore();
-  // Draw the image in narrow strips to retain the original bill and its wave.
-  for (let j = 0; j < n; j++) {
-    const x = j * w, ww = Math.min(w, end - x);
-    if (ww <= 0) break;
-    const [y, k] = wave(j / n), overlap = x + ww < end - .1 ? .6 : 0;
-    M(x, y, k);
-    cx.drawImage(img, x / nw * img.width, 0, Math.min(ww + overlap, nw - x) / nw * img.width,
-      img.height, 0, 0, ww + overlap, nh);
-  }
-  // Subtle physical lighting only while waving; never recolor the source file.
-  if (!still.matches) {
-    cx.setTransform(d * c, d * s, -d * s, d * c, d * X, d * Y);
-    const g = cx.createLinearGradient(0, 0, nw, 0);
-    for (let j = 0; j <= 24; j++) {
-      const l = wave(j / 24)[1];
-      g.addColorStop(j / 24, l > 0 ? "rgba(255,248,215," + Math.min(.20, l) + ")" : "rgba(60,35,0," + Math.min(.18, -l) + ")");
-    }
-    cx.fillStyle = g; shape(); cx.fill();
-  }
-  if (fly) {
-    cx = view; cx.setTransform(1, 0, 0, 1, 0, 0);
-    cx.globalAlpha = 1 - fly; cx.drawImage(lay, 0, 0); cx.globalAlpha = 1;
+function setNotes(total, first = false) {
+  const revision = ++sceneRevision;
+  if (first && data.checked && total !== data.ai && !still.matches) {
+    // First show the AI amount, then reveal the empty part at its fixed place.
+    sc.classList.add("is-preparing");
+    paintNotes(data.ai);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (revision !== sceneRevision) return;
+      sc.classList.remove("is-preparing");
+      paintNotes(total);
+    }));
+  } else {
+    sc.classList.remove("is-preparing");
+    paintNotes(total);
   }
 }
-const now = () => performance.now() / 1000;
-function frame(t) {
-  if (!G || !img.complete || !img.naturalWidth) return;
-  cx = view; cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, cv.width, cv.height);
-  const calm = still.matches, a = t - tc;
-  const gust = calm ? 0 : cl(a / .15) * Math.exp(-Math.max(0, a - .3) * 1.5);
-  for (let i = 0; i < N; i++) {
-    const f0 = part(k0, i), f1 = part(k1, i);
-    const p = calm ? 1 : ease(cl((a - rnd(i) * .15) / .85));
-    if (f1 === 0) { if (f0 && p < 1) note(i, t, f0, gust, p, positionFor(i, k0)); }
-    else if (f0 === 0) { if (p > 0) note(i, t, f1, gust, 1 - p, positionFor(i, k1)); }
-    else {
-      const pos = mixPosition(positionFor(i, k0), positionFor(i, k1), p);
-      note(i, t, f0 + (f1 - f0) * p, gust, 0, pos);
-    }
-  }
-}
-function loop() {
-  raf = 0;
-  frame(now());
-  if (!still.matches && seen && !document.hidden) raf = requestAnimationFrame(loop);
-}
-const go = () => { if (!raf && img.complete && img.naturalWidth) raf = requestAnimationFrame(loop); };
-function setNotes(k, first) {
-  k0 = first ? k : k1; k1 = k; tc = now(); go();
-}
-img.onload = () => { size(); go(); };
-img.src = "/static/note-50000.jpg";
-new ResizeObserver(() => { size(); go(); }).observe(sc);
-document.addEventListener("visibilitychange", go);
-still.addEventListener("change", go);
-new IntersectionObserver(e => { seen = e[0].isIntersecting; if (seen) go(); }).observe(sc);
-
-
+still.addEventListener("change", () => setNotes(data[scenario]));
 function draw(first = false) {
   const total = data[scenario];
   const rate = data[scenario + "Rate"];
@@ -183,13 +78,18 @@ function draw(first = false) {
       countLabel.append(" + ", remainder);
     }
   }
-  if (groupSize > 1) countLabel.append(" · 그림 1개는 " + groupSize.toLocaleString("ko-KR") + "장 묶음");
+
   document.querySelectorAll("[data-scenario]").forEach(b => {
     const on = b.dataset.scenario === scenario;
     b.setAttribute("aria-checked", String(on));
     b.tabIndex = on ? 0 : -1;
   });
-  setNotes(total / U, first);
+  const caption = document.querySelector("#scene-caption");
+  caption.textContent = !data.checked ? "AI 금리로 계산한 지폐"
+    : total < data.ai ? (isLoan ? "빈 자리 · 덜 내는 이자" : "빈 자리 · 못 받는 이자")
+    : total > data.ai ? (isLoan ? "추가 지폐 · 더 내는 이자" : "추가 지폐 · 더 받는 이자")
+    : "차이 없이 모두 채웠어요";
+  setNotes(total, first);
 }
 const options = [...document.querySelectorAll("[data-scenario]")];
 function choose(b) {

@@ -3,7 +3,7 @@
 {% block body_class %}plain-page missing-page{% endblock %}
 {% block main %}
 <h1>찾는 상품이 없습니다</h1>
-<p>주소가 바뀌었거나 아직 다루지 않는 상품입니다.</p>
+<p class="missing-summary">주소가 바뀌었거나 아직 다루지 않는 상품입니다.</p>
 {% for key, label, items in choices %}
 <h2>{{ label }}</h2>
 <ul class="list">
@@ -12,5 +12,5 @@
 {% endfor %}
 </ul>
 {% endfor %}
-<p><a href="/">첫 화면으로</a></p>
+<p><a class="return-home" href="/">첫 화면으로</a></p>
 {% endblock %}

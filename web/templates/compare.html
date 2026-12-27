@@ -19,7 +19,7 @@
   <p>{% if catalog.origin == "manual" %}이전 AI 기록으로 비교 중 · {{ week }} 주{% elif claim.origin == "manual" %}이번 주 답변에서는 확인되지 않아 {{ week }} 주 기록을 보여 줍니다{% elif catalog.stale %}갱신 전 AI 기록 · {{ week }} 주{% endif %}</p>
   {% if path == "/" %}
   <p class="moment">만기 예금을 옮기기 전날 밤, 가입 전에 확인하세요.</p>
-  {% if finding and finding.short %}<p class="finding-short"><a href="#week-finding">{{ finding.short }}</a></p>{% endif %}
+  {% if finding and finding.short %}<a class="finding-short" href="#week-finding"><span class="finding-kicker">{{ "이번 주의 발견" if catalog.origin == "api" and not catalog.stale else "측정 기록의 발견" }}</span><strong>{{ finding.short }}</strong><span class="finding-arrow" aria-hidden="true">↓</span></a>{% endif %}
   {% endif %}
 </div>
 <section class="input-area" aria-label="내 금액으로 바꿔 보기">
@@ -45,15 +45,43 @@
   </form>
 </section>
 <section class="cash-story{% if loan %} loan-story{% endif %}{% if not found %} unverified-story{% endif %}" aria-label="1년 이자 비교">
-  <div class="result" aria-live="polite" aria-atomic="true">
-    <p class="result-label">{{ "1년 내는 이자" if loan else "세금을 뺀 1년 이자" }}{% if not found %} · AI 금리 기준{% endif %}</p>
-    <p class="amount" id="amt">{{ "{:,}".format(result) }}<span class="unit">원</span></p>
-    <p class="rate-line" id="l1">{{ "공시 평균금리" if loan and found else ("공시 기본금리" if found else "AI가 말한 금리") }} <strong>{{ (found.low if found else claim.rate) | rate }}</strong></p>
+  <div class="tag{% if not found or gap <= 0 %} neutral{% endif %}" id="tag" aria-live="polite" aria-atomic="true">
+    {% if found %}
+      <span id="gap-label">{% if gap > 0 %}{{ "더 내는 이자" if loan else "못 받는 이자" }}{% elif gap < 0 %}{{ "덜 내는 이자" if loan else "더 받는 이자" }}{% else %}이자 차이{% endif %}</span>
+      <p class="gap-context">AI 금리와의 차이 · 1년</p>
+      <b id="gap-value">{{ (gap | abs) | won }}</b>
+    {% else %}
+      <span id="gap-label">이자 차이</span><b id="gap-value">확인 전</b>
+    {% endif %}
   </div>
   <div class="fan-visual">
-    <div class="scene" id="sc" aria-hidden="true"></div>
+    {# The amounts are already calculated on the server. Slots only illustrate them.
+       Start with any fractional AI note, so a gap of less than one note empties one note. #}
+    {% set largest = [visual.ai, visual.low, visual.high] | max %}
+    {% set group = 1 if largest <= 500000 else (largest / 350000) | round(0, 'ceil') | int %}
+    {% set unit = 50000 * group %}
+    {% set rest = r.ai % unit %}
+    {% set ai_slots = r.ai // unit + (1 if rest else 0) %}
+    {% set extra_slots = ((largest - r.ai) / unit) | round(0, 'ceil') | int %}
+    {% set n = ai_slots + extra_slots %}
+    <div class="scene" id="sc" data-ai="{{ r.ai }}" aria-hidden="true" style="--columns:{{ [n, 4 if n <= 8 else 5] | min if n else 1 }}">
+      {% for i in range(n) %}
+        {% if i < ai_slots %}
+          {% set start = 0 if i == 0 and rest else rest + (i - (1 if rest else 0)) * unit %}
+          {% set capacity = rest if i == 0 and rest else unit %}
+        {% else %}
+          {% set start = r.ai + (i - ai_slots) * unit %}
+          {% set capacity = [unit, largest - start] | min %}
+        {% endif %}
+        {% set filled = [0, [capacity, result - start] | min] | max %}
+        <span class="note-slot{% if i >= ai_slots %} extra-slot{% endif %}" data-start="{{ start }}" data-capacity="{{ capacity }}" data-empty="{{ 'true' if filled == 0 else 'false' }}" style="--capacity:{{ capacity / unit }};--filled:{{ filled / capacity }}">
+          <span class="note-outline"></span><span class="note-face"><img alt="" src="/static/note-50000.jpg" width="560" height="247"></span>
+        </span>
+      {% endfor %}
+    </div>
+    <p class="scene-caption" id="scene-caption">{% if not found %}AI 금리로 계산한 지폐{% elif result < r.ai %}{{ "빈 자리 · 덜 내는 이자" if loan else "빈 자리 · 못 받는 이자" }}{% elif result > r.ai %}{{ "추가 지폐 · 더 내는 이자" if loan else "추가 지폐 · 더 받는 이자" }}{% else %}차이 없이 모두 채웠어요{% endif %}</p>
     <p class="note-count" id="note-count">{% if result < 50000 %}오만 원권 한 장보다 적은 <strong>{{ result | won }}</strong>{% else %}오만 원권 <strong>{{ result // 50000 | int }}장</strong>{% if result % 50000 %} + <strong>{{ (result % 50000) | won }}</strong>{% endif %}{% endif %}</p>
-    <noscript><p class="small">지폐 움직임은 자바스크립트를 켜면 볼 수 있습니다.</p></noscript>
+    {% if group > 1 %}<p class="note-bundle">그림 1개는 {{ group }}장 묶음 · 일부는 비율 표시</p>{% endif %}
   </div>
   <div class="composition">
     <div class="claim-stat">
@@ -61,15 +89,10 @@
       <strong>{{ r.ai | won }}</strong>
       <p class="claim-rate">{{ claim.rate_label }} {{ claim.rate | rate }}</p>
     </div>
-    <span class="equation-operator" aria-hidden="true"></span>
-    <div class="tag{% if not found or gap <= 0 %} neutral{% endif %}" id="tag" aria-live="polite">
-      {% if found %}
-        <span id="gap-label">{% if gap > 0 %}{{ "더 내는 이자" if loan else "못 받는 이자" }}{% elif gap < 0 %}{{ "덜 내는 이자" if loan else "더 받는 이자" }}{% else %}이자 차이{% endif %}</span>
-        <b id="gap-value">{{ (gap | abs) | won }}</b>
-      {% else %}
-        <span id="gap-label">이자 차이</span><b id="gap-value">확인 전</b>
-      {% endif %}
-      {% if found %}<p class="gap-context">AI 금리와의 차이</p>{% endif %}
+    <div class="result" aria-live="polite" aria-atomic="true">
+      <p class="result-label">{{ "1년 내는 이자" if loan else "세금을 뺀 1년 이자" }}{% if not found %} · AI 금리 기준{% endif %}</p>
+      <p class="amount" id="amt">{{ "{:,}".format(result) }}<span class="unit">원</span></p>
+      <p class="rate-line" id="l1">{{ "공시 평균금리" if loan and found else ("공시 기본금리" if found else "AI가 말한 금리") }} <strong>{{ (found.low if found else claim.rate) | rate }}</strong></p>
     </div>
   </div>
   <div class="source-caption" role="group" aria-label="AI 금리 출처">
@@ -132,12 +155,19 @@
   <p class="finding-sentence">{{ finding.sentence }}</p>
   {% if finding.rows %}
   <p class="small">우대조건 없이 가입할 때 이자 차이가 큰 상품입니다. 추천이 아닙니다.</p>
-  <ul class="week-list">
+  {% set scale = namespace(top=1) %}
+  {% for item in finding.rows %}{% set scale.top = [scale.top, item.claim.rate, item.found.low] | max %}{% endfor %}
+  {% set top = scale.top | round(0, 'ceil') | int %}
+  <div class="finding-legend" aria-hidden="true"><span class="legend-base">공시 기본금리</span><span class="legend-ai">AI 금리</span></div>
+  <div class="finding-axis" aria-hidden="true"><span>0%</span><span>공통 금리 눈금</span><span>{{ top }}%</span></div>
+  <ul class="week-list finding-list">
   {% for item in finding.rows %}{% set c = item.claim %}
     <li>
       <h3>{{ c.title }} <span class="small">{{ kinds[c.kind][0] }}</span></h3>
-      <p>AI {{ "금리 (종류 안 밝힘)" if c.rate_label == "금리" else c.rate_label }} <strong>{{ c.rate | rate }}</strong> · 공시 기본금리 <strong>{{ item.found.low | rate }}</strong>{% if item.above_disclosed %} · 공시 최고금리 {{ item.found.high | rate }}보다도 높음{% endif %}</p>
-      <p>{{ "매달 " if c.kind == "savings" }}{{ item.r.amount | kwon }} 기준 1년 이자 <strong class="loss">{{ item.r.gap_low | won }} 적음</strong></p>
+      <p class="finding-rates">AI {{ "금리 (종류 안 밝힘)" if c.rate_label == "금리" else c.rate_label }} <strong>{{ c.rate | rate }}</strong> · 공시 기본금리 <strong>{{ item.found.low | rate }}</strong></p>
+      <div class="rate-track" aria-hidden="true" style="--base:{{ item.found.low / top * 100 }}%;--ai:{{ c.rate / top * 100 }}%"><span class="rate-interval"></span><span class="rate-marker base-marker"></span><span class="rate-marker ai-marker"></span></div>
+      {% if item.above_disclosed %}<p class="finding-above">공시 최고금리 {{ item.found.high | rate }}보다도 높음</p>{% endif %}
+      <p class="finding-impact">{{ "매달 " if c.kind == "savings" }}{{ item.r.amount | kwon }} 기준 1년 이자 <strong class="loss">{{ item.r.gap_low | won }} 적음</strong></p>
       <p class="links"><a href="{{ c.source }}">GenRank 질문 보기 · {{ c.week }} 주</a><a href="/{{ c.kind }}/{{ c.slug }}/{{ default_amount[c.kind] }}">이 상품 비교 화면</a></p>
     </li>
   {% endfor %}

@@ -8,7 +8,8 @@
 {% if result %}
 <section class="slip">
   <p>{{ "이자가 똑같습니다" if result.gap == 0 else "이자 차이" }}</p>
-  {% if result.gap != 0 %}<p class="gap">{{ result.gap | abs | won }}</p>
+  <p class="gap{% if result.gap == 0 or (kind == "loan" and result.gap < 0) or (kind != "loan" and result.gap > 0) %} plain{% endif %}">{{ result.gap | abs | won }}</p>
+  {% if result.gap != 0 %}
   <p>확인한 금리로 계산하면 {{ "내는" if kind == "loan" else "받는" }} 이자가 {{ "더 많습니다" if result.gap > 0 else "더 적습니다" }}.</p>{% endif %}
   <dl>
     <div><dt>AI가 말한 <b>{{ ai_rate }}%</b></dt><dd>{{ result.ai | won }}</dd></div>

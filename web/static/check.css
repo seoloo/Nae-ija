@@ -1,5 +1,5 @@
 /* Paste-and-check uses the same typography, spacing, and reading measure. */
-.cash-fan.check main > * { width: min(100%, 800px); margin-inline: auto; }
+.cash-fan.check main > * { width: 100%; margin-inline: auto; }
 .cash-fan.check .fan-intro { margin-bottom: 18px; }
 .cash-fan.check .check-input { margin-top: 18px; }
 .check-form { display: grid; gap: 10px; }
@@ -12,16 +12,22 @@
 .check-form summary,.check-list summary { min-height: 44px; display: list-item; padding-block: 10px; cursor: pointer; font-size: 14px; font-weight: 700; }
 .check-form details label { display: block; margin: 8px 0 4px; font-size: 14px; }
 .check-result { display: grid; gap: 12px; overflow-wrap: anywhere; }
-.summary { font-size: 18px; font-weight: 700; line-height: 1.5; }
+.cash-fan .summary { font-family: var(--serif); font-size: 22px; font-weight: 700; line-height: 1.45; padding: 16px 18px; background: var(--cash-paper); border-radius: 16px; }
 .check-list,.unmatched { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--ink); }
 .check-list > li,.unmatched li { padding: 16px 0; border-bottom: 1px solid var(--rule); }
 .cash-fan .check-list h2 { font-size: 18px; margin-bottom: 8px; }
 .kind { font-size: 12px; font-weight: 700; color: var(--muted); white-space: nowrap; }
 .check-list p { margin-top: 4px; }
 .check-list .verdict,.check-list .shortfall { font-weight: 700; }
-.check-list .loss { color: var(--loss); font-size: 18px; }
+.check-list .loss { color: var(--loss); font-size: 28px; letter-spacing: -.05em; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.check-list .shortfall { padding: 8px 0; border-block: 1px solid var(--rule); }
+.check-list .seen a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
 .check .small,.check-list .seen,.check-list details { font-size: 14px; color: var(--muted); }
-.check-list blockquote { color: var(--ink); border-left-width: 2px; }
+.check-list blockquote { color: var(--ink); }
 .unmatched q { display: block; }
 .unmatched span { font-size: 14px; color: var(--muted); }
 .cash-fan .check-result .notice { margin: 0; max-width: none; }
+@media (max-width: 519px) {
+  .cash-fan .summary { font-size: 19px; padding: 13px 14px; }
+  .check-list .loss { font-size: 25px; }
+}
