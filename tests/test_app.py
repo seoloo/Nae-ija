@@ -125,6 +125,10 @@ def test_home_shows_gap_and_sources(monkeypatch):
     assert r.status_code == 200
     for text in ("177,660원", "신규고객 1.40%p", "출처: GenRank.com", "금융상품통합비교공시시스템(금융감독원) 금융회사 상품정보"):
         assert text in r.text
+    source = r.text.index('class="source-caption"')
+    assert r.text.index('class="claim-rate"') < source < r.text.index('class="conditions"')
+    assert r.text.count('class="source-caption"') == 1
+    assert f'href="{BUSAN.source}">GenRank 질문 보기' in r.text[source:r.text.index('class="conditions"')]
 
 
 @pytest.mark.parametrize("claim", CLAIMS, ids=lambda c: c.slug)

@@ -68,6 +68,10 @@
       {% if found %}<p class="gap-context">AI 금리와의 차이</p>{% endif %}
     </div>
   </div>
+  <div class="source-caption" role="group" aria-label="AI 금리 출처">
+    <a href="{{ claim.source }}">GenRank 질문 보기 · <span class="when">{{ week }} 주</span></a>
+    <p class="claim-origin">{% if claim.origin == "api" %}GenRank API 응답{% if catalog.stale %} · 갱신 전{% endif %}{% else %}이전 기록{% endif %}</p>
+  </div>
   {% if r.capped %}<p class="notice">가입 한도가 있어 {{ money }} 기준으로 계산했어요.</p>{% endif %}
   {% if not found %}
     <p class="notice" role="status"><strong>{{ "공시를 불러오지 못했습니다" if failed else "공시에서 확인 안 됨" }}</strong> · AI 금리만 계산했어요. {% if failed %}잠시 뒤 다시 확인해 주세요. <a href="{{ path }}">다시 확인</a>{% else %}판매 종료 또는 상품명 변경일 수 있어요.{% endif %}</p>
@@ -106,10 +110,6 @@
   {% endif %}
 </section>
 {% endif %}
-<section class="source-caption" aria-label="AI 금리 출처">
-  <a href="{{ claim.source }}">GenRank 질문 보기 · <span class="when">{{ week }} 주</span></a>
-  <p class="claim-origin">{% if claim.origin == "api" %}GenRank API 응답{% if catalog.stale %} · 갱신 전{% endif %}{% else %}이전 기록{% endif %}</p>
-</section>
 <section class="actions" aria-label="다음 단계">
   <button type="button" class="primary" id="copy">은행에 물어볼 질문 복사</button>
   {% if not loan %}<button type="button" class="secondary" id="maturity">만기일 등록</button>{% endif %}
