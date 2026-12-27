@@ -10,33 +10,180 @@ const isLoan = data.kind === "loan";
 let scenario = "low";
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const slots = [...sc.querySelectorAll(".note-slot")];
-let sceneRevision = 0;
 const clamp = value => Math.max(0, Math.min(1, value));
+const fillFor = (slot, total) => clamp((total - Number(slot.dataset.start)) / Number(slot.dataset.capacity));
 function paintNotes(total) {
   slots.forEach(slot => {
-    const capacity = Number(slot.dataset.capacity);
-    const filled = clamp((total - Number(slot.dataset.start)) / capacity);
+    const filled = fillFor(slot, total);
     slot.style.setProperty("--filled", String(filled));
     slot.dataset.empty = String(filled === 0);
   });
 }
-function setNotes(total, first = false) {
-  const revision = ++sceneRevision;
-  if (first && data.checked && total !== data.ai && !still.matches) {
-    // First show the AI amount, then reveal the empty part at its fixed place.
-    sc.classList.add("is-preparing");
-    paintNotes(data.ai);
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (revision !== sceneRevision) return;
-      sc.classList.remove("is-preparing");
-      paintNotes(total);
-    }));
-  } else {
-    sc.classList.remove("is-preparing");
-    paintNotes(total);
+
+// The HTML slots are the fixed geometry and the static/reduced-motion fallback.
+// Only the paper itself is redrawn in narrow, curved strips on this canvas.
+const paper = slots[0]?.querySelector("img");
+const canvas = document.createElement("canvas");
+canvas.className = "note-motion";
+canvas.setAttribute("aria-hidden", "true");
+sc.append(canvas);
+const context = canvas.getContext("2d");
+const random = i => Math.abs(Math.sin((i + 3) * 91.7) * 1e4) % 1;
+let targets = slots.map(slot => Number(slot.style.getPropertyValue("--filled")));
+let changes = [], geometry = [], density = 1, frameId = 0, seen = true;
+let sceneWidth = 0;
+
+function stopMotion() {
+  if (frameId) cancelAnimationFrame(frameId);
+  frameId = 0;
+}
+
+function measureNotes() {
+  if (!context || !paper?.naturalWidth) return;
+  const scene = sc.getBoundingClientRect();
+  if (!scene.width || !scene.height) return;
+  sceneWidth = scene.width;
+  density = Math.min(2, devicePixelRatio || 1);
+  canvas.width = Math.ceil(scene.width * density);
+  canvas.height = Math.ceil(scene.height * density);
+  geometry = slots.map(slot => {
+    const rect = slot.getBoundingClientRect();
+    return {x: rect.x - scene.x, y: rect.y - scene.y, w: rect.width, h: rect.height,
+      fullWidth: rect.width / Number(slot.style.getPropertyValue("--capacity"))};
+  });
+}
+
+function drawPaper(box, index, time, start, end, flight = 0, gust = 0) {
+  if (end <= start || !box.w || !box.h || flight >= 1) return;
+  const {x, y, w, h, fullWidth} = box;
+  const first = start * w, last = end * w, center = (first + last) / 2;
+  const direction = x + w / 2 < sceneWidth / 2 ? -1 : 1;
+  const phase = random(index) * Math.PI * 2;
+  const amplitude = h * (.045 + .055 * gust + .10 * flight);
+  const wave = localX => {
+    const u = localX / fullWidth, q = u * 7.2 - time * Math.PI + phase;
+    const envelope = .35 + .65 * u;
+    return [amplitude * envelope * Math.sin(q),
+      amplitude * (.65 * Math.sin(q) + envelope * 7.2 * Math.cos(q)) / fullWidth];
+  };
+  context.save();
+  context.setTransform(density, 0, 0, density, 0, 0);
+  context.translate(x + center + direction * flight * (fullWidth * .8 + 14),
+    y + h / 2 - Math.sin(flight * Math.PI / 2) * h * .9);
+  context.rotate(direction * flight * .48);
+  context.translate(-center, -h / 2);
+  context.globalAlpha = 1 - flight;
+  // As in the original paper fan, shear adjacent image strips along a wave.
+  // Source cropping uses the slot's actual fraction of a full banknote.
+  const strips = Math.max(2, Math.ceil((last - first) / 4));
+  const stripWidth = (last - first) / strips;
+  for (let j = 0; j < strips; j++) {
+    const localX = first + j * stripWidth;
+    const width = Math.min(last - localX, stripWidth + .45);
+    const [offset, slope] = wave(localX);
+    context.save();
+    context.transform(1, slope, 0, 1, localX, offset);
+    context.drawImage(paper, localX / fullWidth * paper.naturalWidth, 0,
+      width / fullWidth * paper.naturalWidth, paper.naturalHeight, 0, 0, width, h);
+    context.restore();
+  }
+  context.restore();
+}
+
+function renderMotion(now) {
+  frameId = 0;
+  if (still.matches) {
+    motionPreferenceChanged();
+    return;
+  }
+  if (!seen || document.hidden || !context || !paper?.naturalWidth) return;
+  if (!geometry.length) measureNotes();
+  if (!geometry.length) return;
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  const air = [], time = now / 1000;
+  geometry.forEach((box, i) => {
+    const change = changes[i];
+    if (!change || change.from === change.to) {
+      drawPaper(box, i, time, 0, targets[i]);
+      return;
+    }
+    const elapsed = now - change.start;
+    const p = clamp(elapsed / 780);
+    const eased = 1 - (1 - p) ** 2;
+    const base = Math.min(change.from, change.to), edge = Math.max(change.from, change.to);
+    if (p === 1) {
+      drawPaper(box, i, time, 0, targets[i]);
+      return;
+    }
+    const flight = change.to < change.from ? eased : 1 - eased;
+    const gust = Math.sin(p * Math.PI);
+    drawPaper(box, i, time, 0, base, 0, gust);
+    // Only the lost/returning portion flies: a partial gap is not rounded
+    // into an entire missing banknote. Airborne pieces draw above the rows.
+    air.push(() => drawPaper(box, i, time, base, edge, flight, gust));
+  });
+  air.forEach(draw => draw());
+  sc.classList.add("is-animated");
+  frameId = requestAnimationFrame(renderMotion);
+}
+
+function resumeMotion() {
+  if (!frameId && !still.matches && seen && !document.hidden && context && paper?.naturalWidth) {
+    frameId = requestAnimationFrame(renderMotion);
   }
 }
-still.addEventListener("change", () => setNotes(data[scenario]));
+
+function setNotes(total, first = false) {
+  const next = slots.map(slot => fillFor(slot, total));
+  const from = first && data.checked ? slots.map(slot => fillFor(slot, data.ai)) : targets;
+  const now = performance.now();
+  changes = next.map((to, i) => {
+    const previous = changes[i];
+    let start = now + (first ? 180 : 0) + random(i) * 90;
+    // Reversing the same change mid-flight should turn the paper around
+    // rather than teleport it back into the slot.
+    if (!first && previous && previous.from === to && previous.to === from[i] && to !== from[i]) {
+      const progress = clamp((now - previous.start) / 780);
+      if (progress < 1) {
+        const eased = 1 - (1 - progress) ** 2;
+        start = now - (1 - Math.sqrt(eased)) * 780;
+      }
+    }
+    return {from: from[i], to, start};
+  });
+  targets = next;
+  paintNotes(total);
+  if (still.matches) motionPreferenceChanged();
+  else resumeMotion();
+}
+function motionPreferenceChanged() {
+  if (still.matches) {
+    stopMotion();
+    changes = [];
+    sc.classList.remove("is-animated");
+    document.querySelector("#amt").getAnimations().forEach(animation => animation.cancel());
+  } else {
+    measureNotes();
+    resumeMotion();
+  }
+}
+still.addEventListener("change", motionPreferenceChanged);
+if (paper && context) {
+  const ready = () => { measureNotes(); resumeMotion(); };
+  if (paper.complete && paper.naturalWidth) ready();
+  else paper.addEventListener("load", ready, {once: true});
+  new ResizeObserver(() => { measureNotes(); resumeMotion(); }).observe(sc);
+  new IntersectionObserver(entries => {
+    seen = entries[0].isIntersecting;
+    if (seen) resumeMotion();
+    else stopMotion();
+  }).observe(sc);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) stopMotion();
+    else resumeMotion();
+  });
+}
 function draw(first = false) {
   const total = data[scenario];
   const rate = data[scenario + "Rate"];

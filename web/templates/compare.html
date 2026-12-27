@@ -64,8 +64,10 @@
     {% set ai_slots = r.ai // unit + (1 if rest else 0) %}
     {% set extra_slots = ((largest - r.ai) / unit) | round(0, 'ceil') | int %}
     {% set n = ai_slots + extra_slots %}
-    <div class="scene" id="sc" data-ai="{{ r.ai }}" aria-hidden="true" style="--columns:{{ [n, 4 if n <= 8 else 5] | min if n else 1 }}">
+    {% set columns = [1, n if n <= 4 else (n + 1) // 2] | max %}
+    <div class="scene" id="sc" data-ai="{{ r.ai }}" aria-hidden="true" style="--columns:{{ columns }}">
       {% for i in range(n) %}
+        {% if i % columns == 0 %}<div class="note-row">{% endif %}
         {% if i < ai_slots %}
           {% set start = 0 if i == 0 and rest else rest + (i - (1 if rest else 0)) * unit %}
           {% set capacity = rest if i == 0 and rest else unit %}
@@ -77,6 +79,7 @@
         <span class="note-slot{% if i >= ai_slots %} extra-slot{% endif %}" data-start="{{ start }}" data-capacity="{{ capacity }}" data-empty="{{ 'true' if filled == 0 else 'false' }}" style="--capacity:{{ capacity / unit }};--filled:{{ filled / capacity }}">
           <span class="note-outline"></span><span class="note-face"><img alt="" src="/static/note-50000.jpg" width="560" height="247"></span>
         </span>
+        {% if (i + 1) % columns == 0 or loop.last %}</div>{% endif %}
       {% endfor %}
     </div>
     <p class="scene-caption" id="scene-caption">{% if not found %}AI 금리로 계산한 지폐{% elif result < r.ai %}{{ "빈 자리 · 덜 내는 이자" if loan else "빈 자리 · 못 받는 이자" }}{% elif result > r.ai %}{{ "추가 지폐 · 더 내는 이자" if loan else "추가 지폐 · 더 받는 이자" }}{% else %}차이 없이 모두 채웠어요{% endif %}</p>

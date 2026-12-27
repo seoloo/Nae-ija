@@ -302,6 +302,20 @@ def test_banknote_slots_use_server_amounts_and_a_fractional_gap(monkeypatch):
     assert text.index('id="gap-value"') < text.index('id="sc"') < text.index('class="conditions"')
 
 
+@pytest.mark.parametrize(("amount", "expected_rows"), [
+    (6_000_000, [3, 2]),
+    (7_500_000, [3, 3]),
+    (9_000_000, [4, 3]),
+    (10_000_000, [4, 4]),
+])
+def test_banknote_rows_are_balanced_on_the_server(monkeypatch, amount, expected_rows):
+    disclose(monkeypatch, Disclosure("202612", D("3.6"), D("4.2")))
+    text = client.get(f"/deposit/busan-special/{amount}").text
+    rows = re.findall(r'<div class="note-row">(.*?)</div>', text, re.S)
+    assert [row.count('class="note-slot') for row in rows] == expected_rows
+    assert sum(expected_rows) == text.count('class="note-slot')
+
+
 # 오만 원권 안내
 
 

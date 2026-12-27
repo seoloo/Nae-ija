@@ -27,7 +27,7 @@
   {% endfor %}
   </fieldset>
   <label>금액 (적금은 매달 넣는 금액)<span><input name="amount" inputmode="numeric" value="{{ amount }}" required> 원</span></label>
-  <label>기간<span><input name="months" inputmode="numeric" value="{{ months }}" required> 개월</span></label>
+  <label>기간<span><input name="months" inputmode="numeric" value="{{ months }}" required><span class="calc-unit">개월</span></span></label>
   <label>AI가 말한 금리<span><input name="ai_rate" inputmode="decimal" value="{{ ai_rate }}" required> %</span></label>
   <label>직접 확인한 금리<span><input name="checked_rate" inputmode="decimal" value="{{ checked_rate }}" required> %</span></label>
   <button>내 이자 계산하기</button>
