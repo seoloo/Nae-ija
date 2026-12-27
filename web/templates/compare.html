@@ -16,7 +16,7 @@
 {% block main %}
 <div class="fan-intro">
   <h1>AI가 말한 금리,<br class="mobile-break"> 나도 {{ "빌릴" if loan else "받을" }} 수 있을까?</h1>
-  <p>{% if catalog.origin == "manual" %}이전 AI 기록으로 비교 중 · {{ week }} 주{% elif claim.origin == "manual" %}이번 주 답변에서는 확인되지 않아 {{ week }} 주 기록을 보여 줍니다{% elif catalog.stale %}갱신 전 AI 기록 · {{ week }} 주{% else %}내 돈으로 1년 이자 차이를 확인해 보세요.{% endif %}</p>
+  <p>{% if catalog.origin == "manual" %}이전 AI 기록으로 비교 중 · {{ week }} 주{% elif claim.origin == "manual" %}이번 주 답변에서는 확인되지 않아 {{ week }} 주 기록을 보여 줍니다{% elif catalog.stale %}갱신 전 AI 기록 · {{ week }} 주{% endif %}</p>
 </div>
 <section class="input-area" aria-label="내 금액으로 바꿔 보기">
   {% if error %}<p class="errors" role="alert" id="amount-error">{{ error }}</p>{% endif %}
@@ -39,37 +39,25 @@
     </label>
     <button type="submit">비교하기</button>
   </form>
-  <p class="check-link"><a href="/check">받은 AI 답변이 있나요? 붙여 넣고 확인하기</a></p>
 </section>
-{% if path == "/" %}
-<section class="week-line" aria-label="이번 주 발견">
-  <p id="week-sentence" aria-live="polite"></p>
-  <a href="/week">이번 주 금리 모두 보기</a>
-</section>
-<section class="saved" id="saved" aria-labelledby="saved-heading" hidden>
-  <h2 id="saved-heading">저장한 상품</h2>
-  <ul class="week-list"></ul>
-</section>
-{% endif %}
-<section class="cash-story" aria-label="1년 이자 비교">
+<section class="cash-story{% if loan %} loan-story{% endif %}{% if not found %} unverified-story{% endif %}" aria-label="1년 이자 비교">
   <div class="result" aria-live="polite" aria-atomic="true">
     <p class="result-label">{{ "1년 내는 이자" if loan else "세금을 뺀 1년 이자" }}{% if not found %} · AI 금리 기준{% endif %}</p>
     <p class="amount" id="amt">{{ "{:,}".format(result) }}<span class="unit">원</span></p>
     <p class="rate-line" id="l1">{{ "공시 평균금리" if loan and found else ("공시 기본금리" if found else "AI가 말한 금리") }} <strong>{{ (found.low if found else claim.rate) | rate }}</strong></p>
+  </div>
+  <div class="fan-visual">
+    <div class="scene" id="sc" aria-hidden="true"></div>
+    <p class="note-count" id="note-count">{% if result < 50000 %}오만 원권 한 장보다 적은 <strong>{{ result | won }}</strong>{% else %}오만 원권 <strong>{{ result // 50000 | int }}장</strong>{% if result % 50000 %} + <strong>{{ (result % 50000) | won }}</strong>{% endif %}{% endif %}</p>
+    <noscript><p class="small">지폐 움직임은 자바스크립트를 켜면 볼 수 있습니다.</p></noscript>
   </div>
   <div class="composition">
     <div class="claim-stat">
       <p>AI가 말한 이자</p>
       <strong>{{ r.ai | won }}</strong>
       <p class="claim-rate">{{ claim.rate_label }} {{ claim.rate | rate }}</p>
-      <a href="{{ claim.source }}">GenRank 질문 보기 · <span class="when">{{ week }} 주</span></a>
-      <p class="claim-origin">{% if claim.origin == "api" %}GenRank API 응답{% if catalog.stale %} · 갱신 전{% endif %}{% else %}이전 기록{% endif %}</p>
     </div>
-    <div class="fan-visual">
-      <div class="scene" id="sc" aria-hidden="true"></div>
-      <p class="note-count" id="note-count">{% if result < 50000 %}오만 원권 한 장보다 적은 <strong>{{ result | won }}</strong>{% else %}오만 원권 <strong>{{ result // 50000 | int }}장</strong>{% if result % 50000 %} + <strong>{{ (result % 50000) | won }}</strong>{% endif %}{% endif %}</p>
-      <noscript><p class="small">지폐 움직임은 자바스크립트를 켜면 볼 수 있습니다.</p></noscript>
-    </div>
+    <span class="equation-operator" aria-hidden="true"></span>
     <div class="tag{% if not found or gap <= 0 %} neutral{% endif %}" id="tag" aria-live="polite">
       {% if found %}
         <span id="gap-label">{% if gap > 0 %}{{ "더 내는 이자" if loan else "못 받는 이자" }}{% elif gap < 0 %}{{ "덜 내는 이자" if loan else "더 받는 이자" }}{% else %}이자 차이{% endif %}</span>
@@ -77,6 +65,7 @@
       {% else %}
         <span id="gap-label">이자 차이</span><b id="gap-value">확인 전</b>
       {% endif %}
+      {% if found %}<p class="gap-context">AI 금리와의 차이</p>{% endif %}
     </div>
   </div>
   {% if r.capped %}<p class="notice">가입 한도가 있어 {{ money }} 기준으로 계산했어요.</p>{% endif %}
@@ -88,7 +77,7 @@
 {% if found %}
 <section class="conditions" aria-labelledby="condition-heading">
   <div class="condition-heading">
-    <h2 id="condition-heading">{% if found.high == found.low %}공시 금리{% else %}{{ "내 대출 조건에 따라" if loan else "우대조건을 충족하면" }}{% endif %}</h2>
+    <h2 id="condition-heading">{% if found.high == found.low %}공시 금리{% else %}{{ "내 대출 조건에 따라" if loan else "가입 조건에 따른 금리" }}{% endif %}</h2>
     <p>{{ found.month[:4] }}년 {{ found.month[4:] | int }}월 공시 · {{ "상품별 평균" if loan else "12개월 단리" }}</p>
   </div>
   {% if found.high != found.low %}
@@ -98,7 +87,7 @@
       <span class="opt-amount">{{ found.low | rate }}</span><span class="check" aria-hidden="true"></span>
     </button>
     <button class="opt" type="button" role="radio" data-scenario="high" aria-checked="false" tabindex="-1">
-      <span class="opt-copy"><span class="opt-title">{{ "평균금리가 높은 상품" if loan else "우대조건 모두 충족" }}</span><small>{{ "상품별 공시 평균금리" if loan else "최고금리로 계산 · 가입 전 확인" }}</small></span>
+      <span class="opt-copy"><span class="opt-title">{{ "평균금리가 높은 상품" if loan else "우대조건 모두 충족" }}</span><small>{{ "상품별 공시 평균금리" if loan else "최고금리로 계산" }}</small></span>
       <span class="opt-amount">{{ found.high | rate }}</span><span class="check" aria-hidden="true"></span>
     </button>
   </div>
@@ -117,6 +106,10 @@
   {% endif %}
 </section>
 {% endif %}
+<section class="source-caption" aria-label="AI 금리 출처">
+  <a href="{{ claim.source }}">GenRank 질문 보기 · <span class="when">{{ week }} 주</span></a>
+  <p class="claim-origin">{% if claim.origin == "api" %}GenRank API 응답{% if catalog.stale %} · 갱신 전{% endif %}{% else %}이전 기록{% endif %}</p>
+</section>
 <section class="actions" aria-label="다음 단계">
   <button type="button" class="primary" id="copy">은행에 물어볼 질문 복사</button>
   {% if not loan %}<button type="button" class="secondary" id="maturity">만기일 등록</button>{% endif %}
@@ -125,6 +118,19 @@
   <p class="feedback" id="feedback" role="status"></p>
   <p class="save-note" id="save-note" role="status" hidden>이 기기에만 저장됩니다.</p>
 </section>
+<section class="compare-more" aria-label="다른 방법으로 확인">
+  <a class="check-link" href="/check">받은 AI 답변 붙여넣기 <span aria-hidden="true">›</span></a>
+</section>
+{% if path == "/" %}
+<section class="week-line" aria-label="이번 주 발견">
+  <p id="week-sentence" aria-live="polite"></p>
+  <a href="/week">이번 주 금리 모두 보기</a>
+</section>
+<section class="saved" id="saved" aria-labelledby="saved-heading" hidden>
+  <h2 id="saved-heading">저장한 상품</h2>
+  <ul class="week-list"></ul>
+</section>
+{% endif %}
 <section class="evidence">
   <h2>어디서 확인했나요?</h2>
   <div class="evidence-line">
@@ -145,15 +151,21 @@
 <section class="other">
   <h2>AI가 말한 다른 금리</h2>
   {% for key, label, items in choices if key == claim.kind %}
-  {% if items | reject("equalto", claim) | list %}
-  <ul class="list">
-  {% for c in items if c != claim %}
+  {% set others = items | reject("equalto", claim) | list %}
+  {% if others %}
+  {% macro rate_row(c) %}
     <li>
       <a href="/{{ c.kind }}/{{ c.slug }}/{{ default_amount[c.kind] }}"><span>{{ c.title }}</span><b>{{ c.rate | rate }}</b></a>
-      <a class="question" href="{{ c.source }}">GenRank 질문 보기 · {{ c.week }} 주</a>
+      <a class="question" href="{{ c.source }}">GenRank 질문 보기 · <span class="when">{{ c.week }} 주</span></a>
     </li>
-  {% endfor %}
-  </ul>
+  {% endmacro %}
+  <ul class="list">{% for c in others[:3] %}{{ rate_row(c) }}{% endfor %}</ul>
+  {% if others | length > 3 %}
+  <details class="more-rates">
+    <summary>다른 금리 {{ others | length - 3 }}개 더 보기</summary>
+    <ul class="list">{% for c in others[3:] %}{{ rate_row(c) }}{% endfor %}</ul>
+  </details>
+  {% endif %}
   {% endif %}
   {% endfor %}
   <p class="all-week"><a href="/week">이번 주 금리 모두 보기</a></p>

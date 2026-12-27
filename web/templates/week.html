@@ -20,13 +20,17 @@
   {% for row in savings %}{% set c = row.claim %}{% set f = row.found %}
     <li>
       <h3>{{ c.title }} <span class="small">{{ kinds[c.kind][0] }}</span></h3>
-      <p>AI가 말한 {{ "금리 (종류 안 밝힘)" if c.rate_label == "금리" else c.rate_label }} <strong>{{ c.rate | rate }}</strong></p>
+      <div class="week-rate-pair">
+        <p class="week-ai">AI가 말한 {{ "금리 (종류 안 밝힘)" if c.rate_label == "금리" else c.rate_label }} <strong>{{ c.rate | rate }}</strong></p>
+        {% if f %}<p class="week-disclosed">공시 기본금리 {{ f.low | rate }} · 최고금리 {{ f.high | rate }}</p>
+        {% else %}<p class="week-disclosed">{{ row.reason }}</p>{% endif %}
+      </div>
       {% if f %}
-        <p>공시 기본금리 {{ f.low | rate }} · 최고금리 {{ f.high | rate }}</p>
-        <p class="verdict">{% if row.without_conditions %}우대조건 없이 받을 수 있음{% else %}우대조건 없이 가입하면 기본 금액 기준 1년에 <span class="loss">{{ row.r.gap_low | won }}</span> 적음{% endif %}</p>
+        <div class="week-difference savings-difference">
+          {% if row.without_conditions %}<p class="verdict">우대조건 없이 받을 수 있음</p>{% else %}<p class="verdict">우대금리 없이 가입할 때</p>{% endif %}
+          <p class="difference-amount"><span>AI와 1년 이자 차이</span><strong{% if row.r.gap_low > 0 %} class="loss"{% endif %}>{{ (row.r.gap_low | abs) | won }}{% if row.r.gap_low > 0 %} 적음{% elif row.r.gap_low < 0 %} 많음{% endif %}</strong></p>
+        </div>
         <p class="small">{{ "매달 " if c.kind == "savings" }}{{ row.r.amount | kwon }} · 세후 이자 · {{ f.month[:4] }}년 {{ f.month[4:] | int }}월 공시 · 12개월 단리</p>
-      {% else %}
-        <p class="verdict">{{ row.reason }}</p>
       {% endif %}
       <p class="links"><a href="{{ c.source }}">GenRank 질문 보기 · {{ c.week }} 주</a><a href="/{{ c.kind }}/{{ c.slug }}/{{ default_amount[c.kind] }}">이 상품 비교 화면</a></p>
     </li>
@@ -43,13 +47,19 @@
   {% for row in loans %}{% set c = row.claim %}{% set f = row.found %}
     <li>
       <h3>{{ c.title }}</h3>
-      <p>AI가 말한 {{ "금리 (종류 안 밝힘)" if c.rate_label == "금리" else c.rate_label }} <strong>{{ c.rate | rate }}</strong></p>
+      <div class="week-rate-pair">
+        <p class="week-ai">AI가 말한 {{ "금리 (종류 안 밝힘)" if c.rate_label == "금리" else c.rate_label }} <strong>{{ c.rate | rate }}</strong></p>
+        {% if f %}<p class="week-disclosed">공시 평균금리 {{ f.low | rate }}{% if f.high != f.low %} ~ {{ f.high | rate }}{% endif %}</p>
+        {% else %}<p class="week-disclosed">{{ row.reason }}</p>{% endif %}
+      </div>
       {% if f %}
-        <p>공시 평균금리 {{ f.low | rate }}{% if f.high != f.low %} ~ {{ f.high | rate }}{% endif %}</p>
         <p class="verdict">{{ row.r.verdict }}</p>
+        <div class="week-difference loan-difference">
+          <p>{{ row.r.amount | kwon }} 기준 1년 이자 차이</p>
+          <p>낮은 공시 평균금리 기준 <strong>{{ (row.r.gap_low | abs) | won }} {{ "더 냄" if row.r.gap_low > 0 else "덜 냄" if row.r.gap_low < 0 else "차이 없음" }}</strong></p>
+          {% if f.high != f.low %}<p>높은 공시 평균금리 기준 <strong>{{ (row.r.gap_high | abs) | won }} {{ "더 냄" if row.r.gap_high > 0 else "덜 냄" if row.r.gap_high < 0 else "차이 없음" }}</strong></p>{% endif %}
+        </div>
         <p class="small">{{ f.month[:4] }}년 {{ f.month[4:] | int }}월 공시 · 상품별 평균</p>
-      {% else %}
-        <p class="verdict">{{ row.reason }}</p>
       {% endif %}
       <p class="links"><a href="{{ c.source }}">GenRank 질문 보기 · {{ c.week }} 주</a><a href="/{{ c.kind }}/{{ c.slug }}/{{ default_amount[c.kind] }}">이 상품 비교 화면</a></p>
     </li>

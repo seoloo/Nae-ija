@@ -149,6 +149,13 @@ function draw(first = false) {
   const unit = document.createElement("span");
   unit.className = "unit"; unit.textContent = "원";
   value.replaceChildren(total.toLocaleString("ko-KR"), unit);
+  if (!first && !still.matches) {
+    value.getAnimations().forEach(animation => animation.cancel());
+    value.animate(
+      [{opacity: .76, transform: "translateY(3px)"}, {opacity: 1, transform: "translateY(0)"}],
+      {duration: 260, easing: "ease-out"}
+    );
+  }
   const rateLine = document.querySelector("#l1");
   const strong = document.createElement("strong");
   strong.textContent = rateText(rate);

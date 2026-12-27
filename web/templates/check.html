@@ -80,7 +80,8 @@
   {% if error %}<p class="errors" role="alert" id="check-error">{{ error }}</p>{% endif %}
   <form id="check-form" action="/check" method="post" class="check-form">
     <label for="text">AI에게 받은 답변</label>
-    <textarea id="text" name="text" rows="10" required aria-describedby="check-help{% if error %} check-error{% endif %}">
+    <p class="input-example" id="check-example"><strong>붙여넣을 답변 예시</strong><br>“○○은행 △△정기예금은 12개월 최고금리 연 □%입니다.”</p>
+    <textarea id="text" name="text" rows="7" placeholder="AI가 알려준 은행명, 상품명, 금리가 들어 있는 답변을 그대로 붙여 넣어 주세요." required aria-describedby="check-example check-help{% if error %} check-error{% endif %}">
 {{ text }}</textarea>
     <p class="small" id="check-help">붙여 넣은 내용은 저장하지 않습니다. {{ "{:,}".format(max_text) }}자까지 넣을 수 있습니다.</p>
     <details{% if bad_amount %} open{% endif %}>
