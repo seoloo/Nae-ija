@@ -8,6 +8,7 @@
 .fan-intro { width: min(100%, 800px); margin: 0 auto 16px; text-align: left; }
 .fan-intro p { font-size: 14px; color: var(--muted); margin-top: 6px; }
 .fan-intro p:empty { display: none; }
+.cash-fan .finding-short { color: var(--loss); font-weight: 700; }
 .mobile-break { display: none; }
 .cash-fan .input-area { width: min(100%, 800px); margin-inline: auto; }
 .kind-pick { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; width: min(100%, 440px); min-height: 48px; padding: 1px; margin: 0 0 8px; border: 1px solid #d9d4c7; background: #ebe8dd; border-radius: 12px; }
@@ -104,7 +105,10 @@
 .check-link span { font-size: 21px; }
 .cash-fan .week-line { margin-top: 8px; padding: 12px 0; border-top: 1px solid var(--rule); font-size: 14px; }
 .week-line p { font-weight: 400; line-height: 1.5; }
-.week-line p:empty { display: none; }
+.cash-fan .week-line h2 { margin-bottom: 6px; }
+.week-line .finding-sentence { font-size: 16px; font-weight: 700; }
+.week-line .week-list > li { padding: 12px 0 4px; }
+.cash-fan .week-line .week-list h3 { font-size: 16px; margin-bottom: 4px; }
 .week-line a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
 .cash-fan .saved { margin-top: 16px; }
 .cash-fan .saved > h2 { margin-bottom: 8px; }

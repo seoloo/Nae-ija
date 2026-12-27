@@ -97,9 +97,9 @@
     syncButton = () => { button.textContent = saved() ? "저장한 상품 삭제" : "내 기기에 저장"; };
     button.hidden = note.hidden = false;
     button.addEventListener("click", () => {
-      let message = "이 기기에만 저장됩니다.";
+      let message = "저장했습니다. 새 측정이 나온 뒤 다시 오면 바뀐 금리를 첫 화면에서 보여 줍니다.";
       if (saved()) {
-        if (!remove(item)) message = "삭제하지 못했습니다.";
+        message = remove(item) ? "삭제했습니다." : "삭제하지 못했습니다.";
       } else if (read().length >= MAX) {
         message = `${MAX}개까지 저장할 수 있습니다. 첫 화면에서 지운 뒤 저장해 주세요.`;
       } else if (!write([...read(), item])) {

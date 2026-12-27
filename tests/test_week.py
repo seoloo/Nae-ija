@@ -42,7 +42,7 @@ API = genrank.Catalog(
     "2026-12-20",
     "api",
 )
-SENTENCE = "이번 주 AI가 말한 예적금 금리 2개 중 우대조건 없이 받을 수 있는 금리는 1개입니다."
+SENTENCE = "이번 주 AI가 말한 예적금 금리 2개 중 1개는 우대조건 없이 받을 수 없습니다."
 
 
 @pytest.fixture(autouse=True)
@@ -79,22 +79,14 @@ def test_week_page_lists_reasons_and_is_not_stored():
     assert "전북은행 JB 다이렉트예금통장" not in r.text
 
 
-def test_summary_skips_loans_and_is_not_stored(fake):
-    r = client.get("/week/summary")
-    assert r.json() == {"sentence": SENTENCE}
-    assert r.headers["Cache-Control"] == "no-store"
-    assert "hana" not in fake
-
-
 def test_manual_and_stale_catalogs_name_the_week(monkeypatch):
     monkeypatch.setattr(genrank, "get_catalog", lambda: genrank.MANUAL)
     total = sum(c.kind != "loan" and c.slug not in ("jeonbuk-123", "sc-egreen") for c in CLAIMS)
-    sentence = client.get("/week/summary").json()["sentence"]
-    assert sentence.startswith(f"2026-12-20 주 기록에서 AI가 말한 예적금 금리 {total}개 중")
+    assert f"2026-12-20 주 기록에서 AI가 말한 예적금 금리 {total}개 중" in client.get("/").text
     assert "이번 주" not in client.get("/week").text.split("<main>")[1]
 
     monkeypatch.setattr(genrank, "get_catalog", lambda: replace(API, stale=True))
-    assert client.get("/week/summary").json()["sentence"].startswith("2026-12-20 주 갱신 전 기록에서")
+    assert "2026-12-20 주 갱신 전 기록에서 AI가 말한 예적금 금리" in client.get("/").text
     assert "갱신 전 기록을 보여 줍니다" in client.get("/week").text
 
 
@@ -103,22 +95,26 @@ def test_no_sentence_when_nothing_could_be_compared(monkeypatch):
         raise fss.Unavailable("test")
 
     monkeypatch.setattr(fss, "lookup", down)
-    assert client.get("/week/summary").json() == {"sentence": None}
+    assert "지금은 공시와 견준 예적금 금리가 없습니다" in client.get("/").text
     assert "지금은 공시와 견준 예적금 금리가 없습니다" in client.get("/week").text
 
 
-def test_home_has_link_but_no_server_side_sentence(fake):
+def test_home_shows_finding_in_first_html(fake):
     r = client.get("/")
     assert 'href="/week">이번 주 금리 모두 보기' in r.text
-    assert '<p id="week-sentence" aria-live="polite"></p>' in r.text
-    # 이번 주 예금만 한 번씩 조회하고, 고른 상품을 다시 조회하지 않는다.
+    assert SENTENCE in r.text
+    assert "이번 주 AI가 말한 금리 2개 중 1개는 조건 없이 못 받아요" in r.text
+    section = r.text.split('id="week-finding"')[1].split("</section>")[0]
+    # 차이가 없는 상품(수협은행)은 빼고, 금리마다 GenRank 질문 링크와 측정 주를 붙인다.
+    assert section.count("<li>") == section.count("GenRank 질문 보기 · 2026-12-20 주") == 1
+    assert "부산은행" in section and "공시 기본금리 <strong>2.00%" in section
+    # 이번 주 예적금만 한 번씩 조회하고, 고른 상품을 다시 조회하지 않는다.
     assert sorted(fake) == ["busan-special", "jeonbuk-123", "sc-egreen", "suhyup-first"]
-    assert 'id="week-sentence"' not in client.get("/deposit/busan-special/1000000").text
+    assert 'id="week-finding"' not in client.get("/deposit/busan-special/1000000").text
 
 
-def test_week_is_in_sitemap_and_summary_is_blocked():
+def test_week_is_in_sitemap():
     assert "<loc>https://nae-ija.vercel.app/week</loc>" in client.get("/sitemap.xml").text
-    assert "Disallow: /week/summary" in client.get("/robots.txt").text
 
 
 def home_product():
@@ -155,3 +151,20 @@ def test_home_falls_back_when_no_deposit_could_be_compared(monkeypatch, value):
     assert 'data-path="/deposit/busan-special/10000000"' in text
     assert ("공시에서 확인 안 됨" if value is None else "공시를 불러오지 못했습니다") in text
     assert len(looked) == len(set(looked))
+
+
+def test_headline_counts_rates_above_the_disclosed_maximum():
+    def row(slug, rate, low, high):
+        return week.Row(claim("deposit", slug, rate), found(low, high))
+
+    base, above, plain = row("busan-special", "4.20", "2.00", "4.20"), row("jeonbuk-123", "4.30", "3.00", "4.20"), row("suhyup-first", "3.00", "3.00", "3.00")
+    assert week.headline(API, [base, above, plain]) == (
+        "이번 주 AI가 말한 예적금 금리 3개 중 2개는 우대조건 없이 받을 수 없습니다. 그중 1개는 공시 최고금리보다도 높습니다.")
+    assert week.headline(API, [plain]) == "이번 주 AI가 말한 예적금 금리 1개는 모두 우대조건 없이 받을 수 있습니다."
+    assert week.short_headline(API, [plain]) is None
+
+
+def test_calendar_reminds_the_evening_before():
+    js = client.get("/static/fan.js").text
+    for text in ("BEGIN:VALARM", "TRIGGER:-PT4H", '"URL:"+page'):
+        assert text in js

@@ -17,6 +17,10 @@
 <div class="fan-intro">
   <h1>AI가 말한 금리,<br class="mobile-break"> 나도 {{ "빌릴" if loan else "받을" }} 수 있을까?</h1>
   <p>{% if catalog.origin == "manual" %}이전 AI 기록으로 비교 중 · {{ week }} 주{% elif claim.origin == "manual" %}이번 주 답변에서는 확인되지 않아 {{ week }} 주 기록을 보여 줍니다{% elif catalog.stale %}갱신 전 AI 기록 · {{ week }} 주{% endif %}</p>
+  {% if path == "/" %}
+  <p class="moment">만기 예금을 옮기기 전날 밤, 가입 전에 확인하세요.</p>
+  {% if finding and finding.short %}<p class="finding-short"><a href="#week-finding">{{ finding.short }}</a></p>{% endif %}
+  {% endif %}
 </div>
 <section class="input-area" aria-label="내 금액으로 바꿔 보기">
   {% if error %}<p class="errors" role="alert" id="amount-error">{{ error }}</p>{% endif %}
@@ -116,14 +120,32 @@
   <button type="button" class="secondary" id="save" hidden>내 기기에 저장</button>
   <button type="button" class="secondary" id="share" data-path="{{ share_path }}" data-title="{{ claim.title }} | 내 이자">링크 공유</button>
   <p class="feedback" id="feedback" role="status"></p>
-  <p class="save-note" id="save-note" role="status" hidden>이 기기에만 저장됩니다.</p>
+  <p class="save-note" id="save-note" role="status" hidden>저장해 두면 다음에 왔을 때 AI가 말한 금리가 어떻게 바뀌었는지 보여 줍니다. 이 기기에만 저장됩니다.</p>
 </section>
 <section class="compare-more" aria-label="다른 방법으로 확인">
   <a class="check-link" href="/check">받은 AI 답변 붙여넣기 <span aria-hidden="true">›</span></a>
 </section>
 {% if path == "/" %}
-<section class="week-line" aria-label="이번 주 발견">
-  <p id="week-sentence" aria-live="polite"></p>
+<section class="week-line" id="week-finding" aria-labelledby="finding-heading">
+  <h2 id="finding-heading">AI가 말한 금리와 공시를 모두 견줘 보니</h2>
+  {% if finding and finding.sentence %}
+  <p class="finding-sentence">{{ finding.sentence }}</p>
+  {% if finding.rows %}
+  <p class="small">우대조건 없이 가입할 때 이자 차이가 큰 상품입니다. 추천이 아닙니다.</p>
+  <ul class="week-list">
+  {% for item in finding.rows %}{% set c = item.claim %}
+    <li>
+      <h3>{{ c.title }} <span class="small">{{ kinds[c.kind][0] }}</span></h3>
+      <p>AI {{ "금리 (종류 안 밝힘)" if c.rate_label == "금리" else c.rate_label }} <strong>{{ c.rate | rate }}</strong> · 공시 기본금리 <strong>{{ item.found.low | rate }}</strong>{% if item.above_disclosed %} · 공시 최고금리 {{ item.found.high | rate }}보다도 높음{% endif %}</p>
+      <p>{{ "매달 " if c.kind == "savings" }}{{ item.r.amount | kwon }} 기준 1년 이자 <strong class="loss">{{ item.r.gap_low | won }} 적음</strong></p>
+      <p class="links"><a href="{{ c.source }}">GenRank 질문 보기 · {{ c.week }} 주</a><a href="/{{ c.kind }}/{{ c.slug }}/{{ default_amount[c.kind] }}">이 상품 비교 화면</a></p>
+    </li>
+  {% endfor %}
+  </ul>
+  {% endif %}
+  {% else %}
+  <p>지금은 공시와 견준 예적금 금리가 없습니다. 잠시 뒤 다시 확인해 주세요.</p>
+  {% endif %}
   <a href="/week">이번 주 금리 모두 보기</a>
 </section>
 <section class="saved" id="saved" aria-labelledby="saved-heading" hidden>
@@ -184,7 +206,7 @@
 {% if not loan %}
 <dialog id="maturity-dialog" aria-labelledby="maturity-heading">
   <h2 id="maturity-heading">만기일 등록</h2>
-  <p>만기일을 선택하고 일정 파일을 내려받으세요.</p>
+  <p>일정 파일에 만기 전날 저녁 8시 알림과 이 화면 주소를 함께 넣습니다. 캘린더 앱에 따라 알림은 직접 켜야 할 수 있습니다.</p>
   <form id="calendar-form">
     <label for="maturity-date">만기일<input id="maturity-date" name="maturity-date" type="date" required></label>
     <div class="dialog-actions">

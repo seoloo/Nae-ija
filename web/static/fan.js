@@ -292,9 +292,12 @@ if (dialog) {
     if (!dateField.value) return;
     const date = dateField.value.replaceAll("-", "");
     const stamp = new Date().toISOString().replaceAll("-", "").replaceAll(":", "").replace(/\.\d{3}/, "");
+    const page = new URL(document.querySelector("#share").dataset.path, location.origin).href;
     const content = ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Nae-ija//Maturity Reminder//KO","BEGIN:VEVENT",
       "UID:"+Date.now()+"@nae-ija.local","DTSTAMP:"+stamp,"DTSTART;VALUE=DATE:"+date,
-      "SUMMARY:예적금 만기일 확인","END:VEVENT","END:VCALENDAR",""].join("\r\n");
+      "SUMMARY:예적금 만기일 확인","DESCRIPTION:AI에게 금리를 물었다면 가입 전에 공시와 견줘 보세요.","URL:"+page,
+      // 종일 일정은 0시에 시작하므로 4시간 전은 만기 전날 저녁 8시다.
+      "BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:내일 예적금이 만기입니다","TRIGGER:-PT4H","END:VALARM","END:VEVENT","END:VCALENDAR",""].join("\r\n");
     const url = URL.createObjectURL(new Blob([content], {type:"text/calendar;charset=utf-8"}));
     const a = document.createElement("a"); a.href=url; a.download="nae-ija-maturity.ics";
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url),1000);
@@ -302,15 +305,6 @@ if (dialog) {
   });
 }
 draw(true);
-
-// 첫 화면의 이번 주 한 줄. 공시 조회를 기다리지 않도록 화면을 연 뒤에 채운다.
-const weekSentence = document.querySelector("#week-sentence");
-if (weekSentence) {
-  fetch("/week/summary", {cache: "no-store"})
-    .then(r => r.ok ? r.json() : null)
-    .then(body => { if (body && body.sentence) weekSentence.textContent = body.sentence; })
-    .catch(() => {}); // 실패하면 링크만 남긴다.
-}
 
 // 링크 공유. 공유 창이 없으면 주소를 복사한다.
 const shareButton = document.querySelector("#share");

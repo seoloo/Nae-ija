@@ -77,15 +77,14 @@ def _choices(catalog: genrank.Catalog, viewing: Claim | None = None) -> list[tup
     return [group for group in groups if group[2]]
 
 
-def _first(catalog: genrank.Catalog) -> week.Row:
+def _first(catalog: genrank.Catalog, items: list[week.Row]) -> week.Row:
     """첫 화면 상품. 이번 주 예금 중 AI가 말한 금리와 공시 기본금리의 이자 차이가 가장 큰 상품.
 
     견준 예금이 하나도 없으면 부산은행 특판, 그것도 없으면 예금의 첫 상품을 보여 준다.
-    조회한 결과를 함께 돌려주어 같은 상품을 다시 조회하지 않는다.
+    items는 이번 주 예적금을 이미 조회한 결과라 같은 상품을 다시 조회하지 않는다.
     """
-    this_week = tuple(c for c in catalog.claims if c.kind == "deposit" and c.origin == catalog.origin)
-    items = sorted(week.rows(replace(catalog, claims=this_week), DEFAULT_AMOUNT), key=lambda row: row.claim.title.casefold())
-    compared = [row for row in items if row.found]
+    compared = sorted((row for row in items if row.found and row.claim.kind == "deposit"),
+                      key=lambda row: row.claim.title.casefold())
     if compared:
         return max(compared, key=lambda row: row.r.gap_low)
     current = [c for c in catalog.claims if c.origin == catalog.origin] or list(catalog.claims)
@@ -96,7 +95,7 @@ def _first(catalog: genrank.Catalog) -> week.Row:
 
 
 def _compare_page(request: Request, catalog: genrank.Catalog, claim: Claim, amount: int, path: str, error: str = "", typed: str = "",
-                  row: week.Row | None = None):
+                  row: week.Row | None = None, finding: dict | None = None):
     row = row or week.row(claim, amount)
     found, failed = row.found, row.reason == week.FAILED
     r = row.r or compare(claim, amount, None)
@@ -137,6 +136,7 @@ def _compare_page(request: Request, catalog: genrank.Catalog, claim: Claim, amou
             "week": claim.week,
             "visual": visual,
             "keep": keep,
+            "finding": finding,
             # 첫 화면은 사이트 공통 이미지를 쓰고, 공유 버튼은 상품 주소를 보낸다.
             "share_path": f"/{claim.kind}/{claim.slug}/{r.amount}",
             "share_image": "" if path == "/" else
@@ -151,8 +151,14 @@ def _compare_page(request: Request, catalog: genrank.Catalog, claim: Claim, amou
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):
     catalog = genrank.get_catalog()
-    row = _first(catalog)
-    return _compare_page(request, catalog, row.claim, DEFAULT_AMOUNT[row.claim.kind], "/", row=row)
+    items = week.rows(catalog, DEFAULT_AMOUNT, loan=False)
+    row = _first(catalog, items)
+    finding = {
+        "short": week.short_headline(catalog, items),
+        "sentence": week.headline(catalog, items),
+        "rows": week.largest_gaps(items),
+    }
+    return _compare_page(request, catalog, row.claim, DEFAULT_AMOUNT[row.claim.kind], "/", row=row, finding=finding)
 
 
 @app.get("/go")
@@ -328,14 +334,6 @@ def week_page(request: Request):
     )
 
 
-@app.get("/week/summary")
-def week_summary():
-    """첫 화면이 열린 뒤에 채우는 한 줄."""
-    catalog = genrank.get_catalog()
-    sentence = week.headline(catalog, week.rows(catalog, DEFAULT_AMOUNT, loan=False))
-    return JSONResponse({"sentence": sentence}, headers=NO_STORE)
-
-
 @app.get("/ai-interest/{kind}/{slug}/{amount}")
 def ai_interest(kind: str, slug: str, amount: str):
     """저장한 상품의 지금 AI 금리. 공시는 조회하지 않는다."""
@@ -397,7 +395,7 @@ def health_genrank():
 
 @app.get("/robots.txt", response_class=PlainTextResponse)
 def robots():
-    return f"User-agent: *\nAllow: /\nDisallow: /go\nDisallow: /health\nDisallow: /week/summary\nDisallow: /ai-interest\nSitemap: {SITE}/sitemap.xml\n"
+    return f"User-agent: *\nAllow: /\nDisallow: /go\nDisallow: /health\nDisallow: /ai-interest\nSitemap: {SITE}/sitemap.xml\n"
 
 
 @app.get("/sitemap.xml")

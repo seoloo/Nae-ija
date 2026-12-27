@@ -28,6 +28,11 @@ class Row:
         """AI가 말한 금리를 우대조건 없이(공시 기본금리로) 받을 수 있는가."""
         return self.found is not None and self.claim.rate <= self.found.low
 
+    @property
+    def above_disclosed(self) -> bool:
+        """AI가 말한 예적금 금리가 공시 최고금리보다도 높은가."""
+        return self.found is not None and self.claim.kind != "loan" and self.claim.rate > self.found.high
+
 
 def row(claim: Claim, amount: int) -> Row:
     try:
@@ -70,12 +75,35 @@ def period(catalog: genrank.Catalog) -> str:
     return "이번 주"
 
 
+def _compared(items: list[Row]) -> list[Row]:
+    return [row for row in items if row.found and row.claim.kind != "loan"]
+
+
+def short_headline(catalog: genrank.Catalog, items: list[Row]) -> str | None:
+    """첫 화면 제목 아래에 놓는 한 줄."""
+    compared = _compared(items)
+    count = sum(not row.without_conditions for row in compared)
+    if not count:
+        return None
+    return f"{period(catalog)} AI가 말한 금리 {len(compared)}개 중 {count}개는 조건 없이 못 받아요"
+
+
+def largest_gaps(items: list[Row], count: int = 3) -> list[Row]:
+    """우대조건 없이 가입할 때 이자 차이가 큰 예적금. 차이가 없는 상품은 넣지 않는다."""
+    short = [row for row in _compared(items) if row.r.gap_low > 0]
+    return sorted(short, key=lambda row: -row.r.gap_low)[:count]
+
+
 def headline(catalog: genrank.Catalog, items: list[Row]) -> str | None:
-    """예적금 N개 중 M개. 견준 것이 하나도 없으면 문장을 만들지 않는다."""
-    compared = [row for row in items if row.found and row.claim.kind != "loan"]
+    """예적금 N개 중 조건 없이 받을 수 없는 M개. 견준 것이 하나도 없으면 문장을 만들지 않는다."""
+    compared = _compared(items)
     if not compared:
         return None
     name = period(catalog)
     subject = "이번 주 AI가 말한" if name == "이번 주" else f"{name}에서 AI가 말한"
-    count = sum(row.without_conditions for row in compared)
-    return f"{subject} 예적금 금리 {len(compared)}개 중 우대조건 없이 받을 수 있는 금리는 {count}개입니다."
+    count = sum(not row.without_conditions for row in compared)
+    if not count:
+        return f"{subject} 예적금 금리 {len(compared)}개는 모두 우대조건 없이 받을 수 있습니다."
+    sentence = f"{subject} 예적금 금리 {len(compared)}개 중 {count}개는 우대조건 없이 받을 수 없습니다."
+    above = sum(row.above_disclosed for row in compared)
+    return sentence + (f" 그중 {above}개는 공시 최고금리보다도 높습니다." if above else "")
