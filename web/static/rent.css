@@ -1,75 +1,130 @@
-/* 전세·월세 비교. 계약서 두 장 위에서 AI 도장과 공시 도장이 덜 드는 쪽으로 옮겨 간다. */
-.rent-page .rent-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.1fr) auto; }
-.contract-story { --gutter: 16px; margin-top: 18px !important; padding: 24px 28px 14px; border-radius: 22px; background: var(--cash-paper); }
-.answer { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; }
-.rent-page .answer-title { font-size: 34px; font-weight: 700; line-height: 1.2; letter-spacing: -.055em; color: var(--green); }
+/* 전세·월세 비교 — 두 종이 계약서와 덜 드는 쪽에 찍히는 도장. */
+.rent-page .rent-form { grid-template-columns: minmax(0,1fr) minmax(0,1.1fr) minmax(0,1.1fr) auto; }
+.contract-story { --gutter: 20px; --seal-size: 60px; --paper-inset: 20px; margin-top: 18px !important; padding: 22px 28px 12px; border-radius: 22px; background: var(--cash-paper); }
+.answer { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 18px; }
+.rent-page .answer-title { font-size: 36px; font-weight: 700; line-height: 1.16; letter-spacing: -.055em; color: var(--green); }
 [data-state=flipped] .answer-title { color: var(--loss); }
-.rent-page .answer-text { font-size: 18px; letter-spacing: -.03em; }
-.rent-page .answer-context { flex-basis: 100%; font-size: 13px; color: var(--muted); }
-.contracts { position: relative; display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--gutter); margin-top: 14px; }
-.sheet { grid-row: 1 / span 3; background: var(--field); border: 1px solid #d8cfba; border-radius: 4px; box-shadow: 0 2px 5px #4a3d2214; }
-.contract-row[data-row=ai] { grid-row: 2; } .contract-row[data-row=fss] { grid-row: 3; }
-.sheet-jeonse { grid-column: 1; } .sheet-wolse { grid-column: 2; }
-.contract-head,.contract-row { position: relative; grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--gutter); }
-.contract-head { grid-row: 1; padding-top: 14px; }
-.contract-head p { padding-inline: 18px; }
-.contract-head strong { display: block; font-size: 18px; letter-spacing: -.04em; }
-.contract-head span { display: block; color: var(--muted); font-size: 12px; }
-.contract-row { padding: 12px 0 16px; }
-.contract-row .row-label { grid-column: 1 / -1; justify-self: start; margin: 0 18px 5px; font-size: 13px; color: var(--muted); }
+.rent-page .answer-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 9px; font-size: 17px; color: var(--muted); letter-spacing: -.025em; }
+.answer-text b { color: var(--ink); font-size: 1.12em; font-weight: 700; white-space: nowrap; }
+[data-state=flipped] .answer-text b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.contracts { position: relative; display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); column-gap: var(--gutter); margin-top: 16px; isolation: isolate; }
+.sheet { grid-row: 1 / span 3; position: relative; min-width: 0; background: var(--field); border: 1px solid #b9ad92; border-radius: 2px; box-shadow: 0 4px 0 -1px #ded5c1, 0 7px 10px #4a3d2218; z-index: -1; }
+[data-state=unchecked] .sheet { grid-row: 1 / span 2; }
+.sheet::before { content: ""; position: absolute; inset: 7px; border: 1px solid #dfd7c4; pointer-events: none; }
+.sheet::after { content: ""; position: absolute; top: -1px; right: -1px; width: 20px; height: 20px; border-left: 1px solid #c6baa1; border-bottom: 1px solid #c6baa1; background: #e5dcc8; clip-path: polygon(0 0,100% 100%,0 100%); }
+.sheet-jeonse { grid-column: 1; }
+.sheet-wolse { grid-column: 2; }
+.contract-head,.contract-row { position: relative; grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); column-gap: var(--gutter); }
+.contract-head { grid-row: 1; padding-top: 18px; padding-bottom: 9px; }
+.contract-head p { margin-inline: var(--paper-inset); padding-bottom: 10px; border-bottom: 3px double #c4b99e; text-align: center; }
+.contract-head strong { display: block; font-size: 25px; font-weight: 700; letter-spacing: -.055em; color: var(--ink); line-height: 1.25; }
+.contract-head span { display: block; margin-top: 4px; color: var(--muted); font-size: 13px; }
+.contract-row[data-row=ai] { grid-row: 2; }
+.contract-row[data-row=fss] { grid-row: 3; }
+.contract-row { padding-bottom: 12px; }
+.contract-row:last-child { padding-bottom: 18px; }
+.contract-row .row-label { grid-column: 1 / -1; justify-self: center; position: relative; z-index: 1; margin: 0 0 4px; padding: 2px 10px; background: var(--cash-paper); border: 1px solid #c4b99e; border-radius: 3px; font-size: 14px; color: var(--muted); line-height: 1.3; }
 .row-label strong { color: var(--ink); }
-.pay { padding-inline: 18px; font-size: 24px; font-weight: 700; line-height: 1.5; letter-spacing: -.05em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; color: var(--muted); }
+.contract-row .pay { display: grid; align-content: center; min-width: 0; min-height: calc(var(--seal-size) + 8px); margin: 0 var(--paper-inset); padding: 4px calc(var(--seal-size) + 9px) 4px 0; border-bottom: 1px solid #d8cfba; font-size: clamp(21px,2.4vw,34px); font-weight: 700; line-height: 1.2; letter-spacing: -.05em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; color: var(--muted); }
 [data-pick=jeonse] .pay-jeonse,[data-pick=wolse] .pay-wolse { color: var(--ink); }
-/* 도장은 왼쪽 계약서의 오른쪽 끝에 두고, 월세면 한 장과 간격만큼 옮긴다. */
-.seal { position: absolute; right: calc(50% + var(--gutter) / 2 + 12px); bottom: 12px; display: grid; place-items: center; width: 46px; height: 46px; border: 2.5px solid currentColor; border-radius: 50%; font-size: 14px; font-weight: 700; letter-spacing: -.04em; rotate: -9deg; transition: translate .42s cubic-bezier(.3,.9,.3,1.15), opacity .2s; }
-.seal-ai { color: var(--green); }
-.seal-fss { color: var(--loss); }
-.contracts { container-type: inline-size; }
-[data-pick=wolse] .seal { translate: calc(50cqw + var(--gutter) / 2) 0; }
-/* 두 쪽이 같으면 어느 계약서에도 찍지 않는다. */
-[data-pick=same] .seal { opacity: 0; }
-.rent-ruler { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; margin-top: 16px; }
-.rent-ruler label { font-size: 13px; color: var(--muted); }
+.contract-row .seal { position: absolute; z-index: 2; right: calc(50% + var(--gutter)/2 + var(--paper-inset) + 2px); bottom: 17px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 1px; width: var(--seal-size); height: var(--seal-size); border: 2px solid currentColor; border-radius: 5px 4px 6px 3px; color: var(--loss); background: #fff6e780; font-size: 20px; font-weight: 700; letter-spacing: -.06em; line-height: 1; transform: rotate(-8deg); transform-origin: center; pointer-events: none; }
+.seal::before { content: ""; position: absolute; inset: 3px; border: 1px dashed currentColor; border-radius: 2px 3px 2px 4px; opacity: .75; }
+.seal small { font-size: 11px; line-height: 1.1; letter-spacing: .02em; font-weight: 700; }
+.contract-row .seal-ai { color: #31533c; background: #e6ecdf90; }
+.contract-row .seal-fss { color: #8d402a; }
+.contract-row[data-pick=wolse] .seal { right: calc(var(--paper-inset) + 2px); }
+.contract-row[data-pick=same] .seal { visibility: hidden; opacity: 0; }
+.contract-row:last-child .seal { bottom: 23px; }
+.rent-ruler { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; margin-top: 18px; }
+.rent-ruler label { font-size: 14px; color: var(--muted); }
 .rent-ruler label[hidden] { display: none; }
-.rent-now { font-size: 18px; font-weight: 700; letter-spacing: -.03em; }
+.rent-now { font-size: 20px; font-weight: 700; letter-spacing: -.035em; color: var(--ink); }
 .ruler-track { flex: 0 0 calc(100% - 28px); position: relative; height: 44px; margin-inline: 14px; }
 .ruler-track::before { content: ""; position: absolute; inset: 20px -14px auto; height: 4px; border-radius: 2px; background: #cfc5ae; }
-.ruler-band { position: absolute; top: 14px; height: 16px; left: var(--from); width: calc(var(--to) - var(--from)); background: #8d402a40; border-inline: 2px solid var(--loss); }
+.ruler-band { position: absolute; top: 13px; height: 18px; left: var(--from); width: calc(var(--to) - var(--from)); background: repeating-linear-gradient(135deg,#e4cdbb 0 4px,#b57457 4px 5px,#e4cdbb 5px 8px); border: 1px solid var(--loss); border-inline-width: 2px; }
 .ruler-mark { position: absolute; left: var(--rent); top: 8px; width: 28px; height: 28px; margin-left: -14px; border-radius: 50%; background: var(--green); border: 3px solid var(--field); box-shadow: 0 1px 4px #0004; }
 .ruler-track input[type=range] { position: absolute; inset: 0 -14px; width: calc(100% + 28px); height: 44px; min-height: 44px; margin: 0; padding: 0; border: 0; background: none; opacity: 0; cursor: grab; }
 .ruler-track:has(input:focus-visible) .ruler-mark { outline: 3px solid var(--stamp); outline-offset: 2px; }
-.rent-page .band-text { font-size: 14px; }
-.band-key { display: inline-block; width: 16px; height: 10px; margin-right: 6px; background: #8d402a40; border-inline: 2px solid var(--loss); }
-.rent-page .actions:not(:has(#maturity)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.contract-story .notice { margin-bottom: 12px; }
-.rent-page .turning-point { margin-top: 14px; padding: 16px 18px; border: 1px solid #c1c6b6; border-radius: 14px; background: var(--soft-green); }
+.rent-page .band-text { font-size: 14px; color: var(--muted); }
+.band-text strong { color: var(--ink); }
+.band-key { display: inline-block; width: 16px; height: 10px; margin-right: 6px; background: repeating-linear-gradient(135deg,#e4cdbb 0 3px,#b57457 3px 4px,#e4cdbb 4px 6px); border: 1px solid var(--loss); }
+.rent-page .actions:not(:has(#maturity)) { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.contract-story .notice { margin-bottom: 12px; color: var(--muted); font-size: 14px; }
+.rent-page .turning-point { margin-top: 18px; padding: 20px 24px; border: 1px solid #c1c6b6; border-radius: 14px; background: var(--soft-green); }
 .rent-page .even-line { margin-top: 4px; font-size: 17px; line-height: 1.5; }
-.even-line strong { font-size: 24px; color: var(--green); letter-spacing: -.03em; }
-.rent-page .term-line { margin-top: 6px; font-size: 14px; color: var(--muted); }
-.term-line strong { color: var(--ink); } .term-line .loss { color: var(--loss); }
-.legend-rent::before { width: 2px !important; height: 14px !important; background: var(--ink); }
-.bank-list .rate-interval { left: var(--from); right: calc(100% - var(--to)); }
-.bank-list .rent-line { position: absolute; top: -2px; bottom: -2px; left: var(--rent); width: 2px; margin-left: -1px; background: var(--ink); }
-.bank-list .finding-impact { font-variant-numeric: tabular-nums; }
+.even-line strong { font-size: 25px; color: var(--green); letter-spacing: -.03em; }
+.term-visual { display: grid; grid-template-columns: minmax(0,.9fr) minmax(0,1.1fr); align-items: center; gap: 16px; border-top: 1px solid #bdc8b5; padding-top: 14px; margin-top: 14px; }
+.rent-page .term-label,.rent-page .term-count { color: var(--muted); font-size: 13px; }
+.rent-page .term-line { margin-block: 3px; font-size: 16px; color: var(--ink); }
+.term-line strong { display: inline-block; font-size: clamp(27px,3.6vw,43px); line-height: 1.15; letter-spacing: -.06em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.term-line .loss { color: var(--loss); }
+.rent-page .term-notes { --note-max: 108px; --note-gap: 6px; }
+.legend-rent::before { width: 0 !important; height: 14px !important; border-left: 2px dashed var(--ink); }
+.rent-page .bank-axis { margin-left: 198px; }
+.rent-page .bank-list { border-top: 1px solid var(--rule); }
+.rent-page .bank-list > li { display: grid; grid-template-columns: minmax(0,180px) minmax(0,1fr); gap: 2px 18px; padding-top: 12px; padding-bottom: 6px; }
+.rent-page .bank-list h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 9px; margin: 0; }
+.bank-verdict { font-size: 12px; color: var(--muted); font-weight: 400; white-space: nowrap; }
+.bank-verdict.is-flipped { color: var(--loss); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.bank-interval { grid-column: 2; grid-row: 1 / span 2; }
+.bank-list .rate-track { height: 28px; margin: 0 5px 2px; }
+.bank-list .rate-track::before { top: 13px; }
+.bank-list .rate-interval { top: 9px; height: 10px; left: var(--from); right: calc(100% - var(--to)); border-block: 1px solid var(--loss); background: #e4cdbb; }
+.bank-list .rate-marker { top: 8.5px; }
+.bank-list .rate-track[data-coincident=true] .base-marker { width: 19px; height: 19px; top: 4.5px; }
+.bank-list .rent-line { position: absolute; top: -4px; bottom: -4px; left: var(--rent); width: 0; border-left: 2px dashed var(--ink); }
+.rent-page .bank-list .finding-impact { display: flex; flex-wrap: wrap; gap: 2px 12px; justify-content: space-between; color: var(--ink); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px !important; }
+.rent-page .bank-list .finding-rates { font-size: 12px; grid-column: 1; }
+.bank-list .finding-above,.bank-list .links { grid-column: 1 / -1; }
+.rent-page .bank-list .links { gap: 0 14px; }
+.rent-page .bank-list .links a { min-height: 44px; }
 @media (max-width: 800px) {
-  .rent-page .rent-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .rent-page .rent-form { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
   .rent-page .rent-form label:first-child { grid-column: auto; }
   .rent-page .rent-form label:nth-child(2) { grid-column: 2; grid-row: 1; }
   .rent-page .rent-form button { padding-inline: 8px; }
-  .contract-story { --gutter: 8px; margin-top: 10px !important; padding: 12px 14px 3px; border-radius: 20px; }
-  .rent-page .answer-title { font-size: 27px; }
-  .rent-page .answer-text { font-size: 15px; }
-  .rent-page .answer-context { font-size: 12px; }
-  .contracts { margin-top: 8px; }
-  .contract-head { padding-top: 9px; }
-  .contract-head p { padding-inline: 10px; }
-  .contract-head strong { font-size: 15px; }
-  .contract-row { padding: 7px 0 9px; }
-  .contract-row .row-label { margin: 0 10px 1px; font-size: 12px; }
-  .pay { padding-inline: 10px; font-size: 18px; }
-  .seal { right: calc(50% + var(--gutter) / 2 + 6px); bottom: 4px; width: 34px; height: 34px; font-size: 11px; border-width: 2px; }
-  .rent-ruler { margin-top: 8px; }
-  .rent-now { font-size: 16px; }
-  .rent-page .band-text { font-size: 13px; }
+  .contract-story { --gutter: 12px; --seal-size: 46px; --paper-inset: 10px; margin-top: 10px !important; padding: 12px 12px 4px; border-radius: 18px; }
+  .rent-page .answer-title { font-size: 28px; }
+  .rent-page .answer-text { font-size: 14px; gap: 0 7px; }
+  .contracts { margin-top: 10px; }
+  .sheet::before { inset: 5px; }
+  .sheet::after { width: 14px; height: 14px; }
+  .contract-head { padding-top: 12px; padding-bottom: 5px; }
+  .contract-head p { padding-bottom: 6px; }
+  .contract-head strong { font-size: 19px; }
+  .contract-head span { margin-top: 2px; font-size: 12px; }
+  .contract-row { padding-bottom: 6px; }
+  .contract-row:last-child { padding-bottom: 10px; }
+  .contract-row .row-label { margin-bottom: 2px; font-size: 12px; padding: 1px 6px; }
+  .contract-row .pay { font-size: 18px; min-height: calc(var(--seal-size) + 5px); padding-block: 3px; padding-right: calc(var(--seal-size) + 6px); }
+  .contract-row .seal { bottom: 11px; font-size: 15px; }
+  .contract-row:last-child .seal { bottom: 15px; }
+  .seal small { font-size: 9px; }
+  .rent-ruler { margin-top: 12px; }
+  .rent-now { font-size: 17px; }
+  .rent-page .band-text { font-size: 12px; }
   .rent-page .even-line { font-size: 15px; }
+  .rent-page .turning-point { padding: 16px; }
+  .term-visual { grid-template-columns: 1fr; gap: 6px; }
+  .rent-page .term-notes { --note-max: 96px; }
+  .rent-page .bank-axis { margin-left: 0; }
+  .rent-page .bank-list > li { grid-template-columns: minmax(0,1fr); gap: 2px; }
+  .bank-interval { grid-column: 1; grid-row: auto; }
+  .rent-page .bank-list .finding-rates { grid-column: 1; }
+  .bank-list .links { justify-content: space-between; }
+}
+@media (max-width: 519px) {
+  .rent-page > main { padding-top: 6px; }
+  .contract-story { --gutter: 10px; --seal-size: 40px; --paper-inset: 9px; padding-inline: 10px; }
+  .rent-page .answer-title { font-size: 26px; }
+  .rent-page .answer-text { flex-basis: 100%; justify-content: space-between; font-size: 13px; }
+  .contract-head strong { font-size: 18px; }
+  .contract-row .pay { font-size: 17px; min-height: 45px; padding-right: 45px; }
+  .contract-row .seal { font-size: 14px; }
+  .rent-page .source-caption { font-size: 12px; gap: 0 5px; }
+  .rent-page .source-caption .claim-origin { font-size: 11px; }
+}
+@media (max-width: 374px) {
+  .contract-story { --paper-inset: 8px; --seal-size: 39px; }
+  .contract-row .pay { font-size: 16px; padding-right: 44px; }
 }

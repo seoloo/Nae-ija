@@ -13,6 +13,34 @@ function koreanUnits(man) {
 const pick = interest => interest === data.rent ? "same" : interest < data.rent ? "jeonse" : "wolse";
 // 매달 이자가 월세와 같아지는 금리. 서버의 반올림(소수 둘째 자리)과 같다.
 const evenRate = () => (Math.round(data.rent * 120000 / data.loan) / 100).toFixed(2);
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+
+// 도장의 자리는 먼저 갱신하고, 현재 보이는 위치에서 새 종이로 들어 올린다.
+// 슬라이더를 빠르게 왕복해도 이전 애니메이션을 기다리지 않는다.
+function placeSeal(row, next) {
+  if (row.dataset.pick === next) return;
+  const seal = row.querySelector(".seal");
+  const previous = row.dataset.pick;
+  const before = seal.getBoundingClientRect();
+  seal.getAnimations().forEach(animation => animation.cancel());
+  row.dataset.pick = next;
+  if (next === "same" || still.matches || !seal.animate) return;
+  const after = seal.getBoundingClientRect();
+  const dx = previous === "same" ? 0 : (before.left + before.right - after.left - after.right) / 2;
+  const dy = previous === "same" ? -18 : (before.top + before.bottom - after.top - after.bottom) / 2;
+  const direction = Math.sign(dx) || 1;
+  const lift = Math.max(18, Math.min(30, after.height * .48));
+  seal.animate([
+    {transform: `translate(${dx}px,${dy}px) rotate(-8deg) scale(1)`, opacity: previous === "same" ? .25 : 1, boxShadow: "0 0 0 #2f281f00", offset: 0},
+    {transform: `translate(${dx * .78}px,${dy * .7 - lift}px) rotate(${-8 + direction * 13}deg) scale(1.13)`, opacity: 1, boxShadow: "1px 12px 10px #2f281f30", offset: .27},
+    {transform: `translate(${dx * .06}px,${-lift}px) rotate(-14deg) scale(1.10)`, boxShadow: "2px 10px 10px #2f281f28", offset: .61},
+    {transform: "translate(0,1px) rotate(-7deg) scale(.94)", boxShadow: "0 1px 0 #2f281f18", offset: .84},
+    {transform: "translate(0,0) rotate(-8deg) scale(1)", boxShadow: "0 0 0 #2f281f00", offset: 1}
+  ], {duration: 420, easing: "cubic-bezier(.2,.65,.25,1)"});
+}
+still.addEventListener("change", () => {
+  if (still.matches) document.querySelectorAll(".seal").forEach(seal => seal.getAnimations().forEach(animation => animation.cancel()));
+});
 
 function draw() {
   const ai = pick(data.ai), fss = data.fss === null ? null : pick(data.fss);
@@ -21,10 +49,10 @@ function draw() {
     story.dataset.state = flipped ? "flipped" : "agreed";
     $("#answer-title").textContent = flipped ? "답이 뒤집힙니다" : ai === fss ? "두 금리의 답이 같아요" : "뒤집히기 직전이에요";
     $('[data-pick-of="fss"]').textContent = NAMES[fss];
-    $('[data-row="fss"]').dataset.pick = fss;
+    placeSeal($('[data-row="fss"]'), fss);
   }
   $('[data-pick-of="ai"]').textContent = NAMES[ai];
-  $('[data-row="ai"]').dataset.pick = ai;
+  placeSeal($('[data-row="ai"]'), ai);
   document.querySelectorAll("[data-rent]").forEach(node => { node.textContent = won(data.rent); });
   $("#rent-now").textContent = "월세 " + kwon(data.rent);
   $("#even-rate").textContent = rateText(evenRate());
@@ -32,6 +60,73 @@ function draw() {
   ruler.style.setProperty("--rent", Math.max(0, Math.min(100, position)) + "%");
   range.setAttribute("aria-valuetext", "월세 " + kwon(data.rent) + (fss === null ? "" : flipped ? ", 답이 뒤집힘" : ", 답이 같음"));
 }
+
+// 서버가 정한 2년 차이와 묶음/나머지 지폐는 그대로 두고, /deposit과 같은
+// 물결의 좁은 이미지 조각으로 종이 표면만 움직인다.
+function setupTermNotes() {
+  const scene = $(".term-notes");
+  if (!scene) return;
+  const slots = [...scene.querySelectorAll(".note-slot")];
+  const paper = slots[0]?.querySelector("img");
+  if (!paper) return;
+  const canvas = document.createElement("canvas");
+  canvas.className = "note-motion";
+  canvas.setAttribute("aria-hidden", "true");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  scene.append(canvas);
+  let geometry = [], density = 1, visible = false, raf = 0;
+  function stop() {
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+    scene.classList.remove("is-animated");
+  }
+  function measure() {
+    const bounds = scene.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return;
+    density = Math.min(2, devicePixelRatio || 1);
+    canvas.width = Math.ceil(bounds.width * density);
+    canvas.height = Math.ceil(bounds.height * density);
+    geometry = slots.map(slot => {
+      const rect = slot.getBoundingClientRect();
+      return {x: rect.left - bounds.left, y: rect.top - bounds.top, w: rect.width, h: rect.height,
+        fullWidth: rect.width / Number(slot.style.getPropertyValue("--capacity"))};
+    });
+  }
+  function frame(now) {
+    raf = 0;
+    if (still.matches || document.hidden || !visible || !paper.naturalWidth) { stop(); return; }
+    if (!geometry.length) measure();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    geometry.forEach(({x,y,w,h,fullWidth}, index) => {
+      if (!w || !h) return;
+      const phase = Math.abs(Math.sin((index + 3) * 91.7) * 1e4) % 1 * Math.PI * 2;
+      const amplitude = h * .045, strips = Math.max(2, Math.ceil(w / 4)), slice = w / strips;
+      for (let j = 0; j < strips; j++) {
+        const localX = j * slice, u = localX / fullWidth, q = u * 7.2 - now / 1000 * Math.PI + phase;
+        const envelope = .35 + .65 * u, offset = amplitude * envelope * Math.sin(q);
+        const slope = amplitude * (.65 * Math.sin(q) + envelope * 7.2 * Math.cos(q)) / fullWidth;
+        const width = Math.min(w - localX, slice + .45);
+        ctx.setTransform(density, slope * density, 0, density, (x + localX) * density, (y + offset) * density);
+        ctx.drawImage(paper, u * paper.naturalWidth, 0, width / fullWidth * paper.naturalWidth, paper.naturalHeight, 0, 0, width, h);
+      }
+    });
+    scene.classList.add("is-animated");
+    raf = requestAnimationFrame(frame);
+  }
+  function resume() {
+    if (!raf && !still.matches && visible && !document.hidden && paper.naturalWidth) raf = requestAnimationFrame(frame);
+  }
+  const ready = () => { measure(); resume(); };
+  if (paper.complete && paper.naturalWidth) ready();
+  else paper.addEventListener("load", ready, {once: true});
+  new ResizeObserver(ready).observe(scene);
+  new IntersectionObserver(entries => { visible = entries[0].isIntersecting; if (visible) resume(); else stop(); }).observe(scene);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); else resume(); });
+  still.addEventListener("change", () => { if (still.matches) stop(); else ready(); });
+}
+setupTermNotes();
 
 range.hidden = $("#rent-range-label").hidden = false;
 range.addEventListener("input", () => { data.rent = Number(range.value); draw(); });
