@@ -75,6 +75,7 @@
 .bank-list .rent-line { position: absolute; top: -4px; bottom: -4px; left: var(--rent); width: 0; border-left: 2px dashed var(--ink); }
 .rent-page .bank-list .finding-impact { display: flex; flex-wrap: wrap; gap: 2px 12px; justify-content: space-between; color: var(--ink); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px !important; }
 .rent-page .bank-list .finding-rates { font-size: 12px; grid-column: 1; }
+.bank-list .finding-rates span { display: inline-block; margin-right: 8px; }
 .bank-list .finding-above,.bank-list .links { grid-column: 1 / -1; }
 .rent-page .bank-list .links { gap: 0 14px; }
 .rent-page .bank-list .links a { min-height: 44px; }
@@ -125,6 +126,7 @@
   .rent-page .source-caption .claim-origin { font-size: 11px; }
 }
 @media (max-width: 374px) {
+  .rent-page .finding-short strong { font-size: 13px; letter-spacing: -.055em; }
   .contract-story { --paper-inset: 8px; --seal-size: 39px; }
   .contract-row .pay { font-size: 16px; padding-right: 44px; }
 }
