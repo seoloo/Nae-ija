@@ -82,11 +82,11 @@ def test_week_page_lists_reasons_and_is_not_stored():
 def test_manual_and_stale_catalogs_name_the_week(monkeypatch):
     monkeypatch.setattr(genrank, "get_catalog", lambda: genrank.MANUAL)
     total = sum(c.kind != "loan" and c.slug not in ("jeonbuk-123", "sc-egreen") for c in CLAIMS)
-    assert f"2026-12-20 주 기록에서 AI가 말한 예적금 금리 {total}개 중" in client.get("/").text
+    assert f"2026-12-20 주 기록에서 AI가 말한 예적금 금리 {total}개 중" in client.get("/deposit").text
     assert "이번 주" not in client.get("/week").text.split("<main>")[1]
 
     monkeypatch.setattr(genrank, "get_catalog", lambda: replace(API, stale=True))
-    assert "2026-12-20 주 갱신 전 기록에서 AI가 말한 예적금 금리" in client.get("/").text
+    assert "2026-12-20 주 갱신 전 기록에서 AI가 말한 예적금 금리" in client.get("/deposit").text
     assert "갱신 전 기록을 보여 줍니다" in client.get("/week").text
 
 
@@ -95,12 +95,12 @@ def test_no_sentence_when_nothing_could_be_compared(monkeypatch):
         raise fss.Unavailable("test")
 
     monkeypatch.setattr(fss, "lookup", down)
-    assert "지금은 공시와 견준 예적금 금리가 없습니다" in client.get("/").text
+    assert "지금은 공시와 견준 예적금 금리가 없습니다" in client.get("/deposit").text
     assert "지금은 공시와 견준 예적금 금리가 없습니다" in client.get("/week").text
 
 
 def test_home_shows_finding_in_first_html(fake):
-    r = client.get("/")
+    r = client.get("/deposit")
     assert 'href="/week">이번 주 금리 모두 보기' in r.text
     assert SENTENCE in r.text
     assert "이번 주 AI 금리 2개 중 1개, 조건 없인 못 받아요" in r.text
@@ -118,7 +118,7 @@ def test_week_is_in_sitemap():
 
 
 def home_product():
-    return client.get("/").text.split('id="share" data-path="')[1].split('"')[0]
+    return client.get("/deposit").text.split('id="share" data-path="')[1].split('"')[0]
 
 
 def test_home_opens_with_the_largest_gap_this_week(monkeypatch):
@@ -147,7 +147,7 @@ def test_home_falls_back_when_no_deposit_could_be_compared(monkeypatch, value):
         return value
 
     monkeypatch.setattr(fss, "lookup", lookup)
-    text = client.get("/").text
+    text = client.get("/deposit").text
     assert 'data-path="/deposit/busan-special/10000000"' in text
     assert ("공시에서 확인 안 됨" if value is None else "공시를 불러오지 못했습니다") in text
     assert len(looked) == len(set(looked))

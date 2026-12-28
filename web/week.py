@@ -44,12 +44,13 @@ def row(claim: Claim, amount: int) -> Row:
     return Row(claim, found, compare(claim, amount, found))
 
 
-def rows(catalog: genrank.Catalog, amounts: dict[str, int], loan: bool = True) -> list[Row]:
+def rows(catalog: genrank.Catalog, amounts: dict[str, int],
+         kinds: tuple[str, ...] = ("deposit", "savings", "loan")) -> list[Row]:
     """카탈로그 순서 그대로 동시에 조회한다.
 
     API 카탈로그에 채워 둔 이전 기록은 이번 주에 말한 금리가 아니므로 뺀다.
     """
-    claims = [c for c in catalog.claims if c.origin == catalog.origin and (loan or c.kind != "loan")]
+    claims = [c for c in catalog.claims if c.origin == catalog.origin and c.kind in kinds]
     if not claims:
         return []
     # 같은 은행·종류는 한 번만 조회한다.

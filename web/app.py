@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 
-from web import fss, genrank, paste, share, week
+from web import fss, genrank, jeonse, paste, share, week
 from web.claims import WEEK, Claim
 from web.compare import MONTHS, compare
 from web.interest import deposit_interest, loan_interest, savings_interest
@@ -26,6 +26,10 @@ KINDS = {
     "loan": ("전세대출", "빌릴 금액", loan_interest),
 }
 DEFAULT_AMOUNT = {"deposit": 10_000_000, "savings": 300_000, "loan": 200_000_000}
+SAVING_HOME = "/deposit"
+DEFAULT_RENT = 700_000
+MAX_RENT = 100_000_000
+RENT_ERROR = "월세는 1원부터 1억 원까지 숫자로 적어 주세요."
 AMOUNT_ERROR = "금액은 1원부터 100억 원까지 숫자로 적어 주세요."
 MAX_TEXT = 20_000  # 붙여 넣는 글의 최대 글자 수
 MAX_BODY = 250_000  # 한글 2만 자를 폼으로 보낸 크기보다 조금 크게 둔다.
@@ -50,7 +54,7 @@ def korean_won(n: int) -> str:
 templates.env.filters["won"] = lambda n: f"{n:,}원"
 templates.env.filters["rate"] = lambda r: f"{r:.{max(2, -r.normalize().as_tuple().exponent)}f}%"
 templates.env.filters["kwon"] = korean_won
-templates.env.globals.update(site=SITE, week=WEEK, kinds=KINDS, default_amount=DEFAULT_AMOUNT)
+templates.env.globals.update(site=SITE, week=WEEK, kinds=KINDS, default_amount=DEFAULT_AMOUNT, default_rent=DEFAULT_RENT)
 
 
 def _number(text: str, low: str, high: str) -> Decimal | None:
@@ -63,8 +67,8 @@ def _number(text: str, low: str, high: str) -> Decimal | None:
     return value
 
 
-def _amount(text: str) -> int | None:
-    value = _number(text, "1", str(MAX_AMOUNT))
+def _amount(text: str, top: int = MAX_AMOUNT) -> int | None:
+    value = _number(text, "1", str(top))
     return None if value is None or value % 1 else int(value)
 
 
@@ -78,7 +82,7 @@ def _choices(catalog: genrank.Catalog, viewing: Claim | None = None) -> list[tup
 
 
 def _first(catalog: genrank.Catalog, items: list[week.Row]) -> week.Row:
-    """첫 화면 상품. 이번 주 예금 중 AI가 말한 금리와 공시 기본금리의 이자 차이가 가장 큰 상품.
+    """예금·적금 화면의 첫 상품. 이번 주 예금 중 AI가 말한 금리와 공시 기본금리의 이자 차이가 가장 큰 상품.
 
     견준 예금이 하나도 없으면 부산은행 특판, 그것도 없으면 예금의 첫 상품을 보여 준다.
     items는 이번 주 예적금을 이미 조회한 결과라 같은 상품을 다시 조회하지 않는다.
@@ -137,9 +141,9 @@ def _compare_page(request: Request, catalog: genrank.Catalog, claim: Claim, amou
             "visual": visual,
             "keep": keep,
             "finding": finding,
-            # 첫 화면은 사이트 공통 이미지를 쓰고, 공유 버튼은 상품 주소를 보낸다.
+            # 예금·적금 첫 화면은 사이트 공통 이미지를 쓰고, 공유 버튼은 상품 주소를 보낸다.
             "share_path": f"/{claim.kind}/{claim.slug}/{r.amount}",
-            "share_image": "" if path == "/" else
+            "share_image": "" if path == SAVING_HOME else
                 f"/share/{claim.kind}/{claim.slug}/{r.amount}.png?v={claim.week}-{claim.rate}",
             "path": path,
             "error": error,
@@ -148,17 +152,118 @@ def _compare_page(request: Request, catalog: genrank.Catalog, claim: Claim, amou
     )
 
 
+def _jeonse_page(request: Request, catalog: genrank.Catalog, row: week.Row, loan: int, rent: int, path: str,
+                 finding: dict | None = None, error: str = "", typed: tuple[str, str] | None = None):
+    claim, found = row.claim, row.found
+    choice = jeonse.choose(claim.rate, found.low if found else None, loan, rent)
+    pays = [choice.ai] + ([choice.fss] if found else [])
+    low, high = jeonse.axis(pays, rent)
+    own_path = f"/jeonse/{claim.slug}/{loan}/{rent}"
+    return templates.TemplateResponse(
+        request,
+        "jeonse.html",
+        {
+            "path": path,
+            "catalog": catalog,
+            "week": claim.week,
+            "claim": claim,
+            "found": found,
+            "failed": row.reason == week.FAILED,
+            "bank": jeonse.Bank(row, choice),
+            "choice": choice,
+            "names": jeonse.NAMES,
+            "axis": (low, high),
+            "loans": next((items for kind, _, items in _choices(catalog, claim) if kind == "loan"), []),
+            "typed": typed or (f"{loan:,}", f"{rent:,}"),
+            "error": error,
+            "finding": finding,
+            "visual": {"title": claim.title, "loan": loan, "rent": rent, "ai": choice.ai, "fss": choice.fss,
+                       "aiRate": str(claim.rate), "aiLabel": claim.rate_label,
+                       "fssRate": str(found.low) if found else None, "base": f"/jeonse/{claim.slug}/{loan}/"},
+            # 이 기기에 저장할 수 있는 값. 공시 금리와 공시로 계산한 이자는 약관상 넣지 않는다.
+            "keep": {"kind": "loan", "slug": claim.slug, "name": claim.title, "amount": loan, "rate": str(claim.rate),
+                     "label": claim.rate_label, "week": claim.week,
+                     "interest": loan_interest(loan, claim.rate, MONTHS), "rent": rent},
+            "share_path": own_path,
+            "share_image": f"/share{own_path}.png?v={claim.week}-{claim.rate}",
+        },
+        status_code=422 if error else 200,
+    )
+
+
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):
+    """전세로 갈지 월세로 갈지. 답이 뒤집히는 구간이 가장 넓은 은행을 먼저 보여 준다."""
     catalog = genrank.get_catalog()
-    items = week.rows(catalog, DEFAULT_AMOUNT, loan=False)
+    loan = DEFAULT_AMOUNT["loan"]
+    items = week.rows(catalog, DEFAULT_AMOUNT, ("loan",))
+    compared = jeonse.banks(items, loan, DEFAULT_RENT)
+    if compared:
+        row = compared[0].row
+    else:
+        known = [c for c in catalog.claims if c.kind == "loan"]
+        if not known:
+            return RedirectResponse(SAVING_HOME, status_code=303)
+        claim = next((c for c in known if c.origin == catalog.origin), known[0])
+        row = next((r for r in items if r.claim == claim), None) or week.row(claim, loan)
+    rent = jeonse.example_rent(row.claim.rate, row.found.low if row.found else None, loan)
+    compared = jeonse.banks(items, loan, rent)
+    ends = jeonse.axis([value for b in compared for value in (b.choice.ai, b.choice.fss)], rent) if compared else (0, 1)
+    finding = {
+        "short": jeonse.short_headline(catalog, compared),
+        "sentence": jeonse.headline(catalog, compared),
+        "banks": compared,
+        "flipped": sum(b.choice.flipped for b in compared),
+        "axis": ends,
+    }
+    return _jeonse_page(request, catalog, row, loan, rent, "/", finding)
+
+
+@app.get("/jeonse")
+def jeonse_go(request: Request, bank: str = "", loan: str = "", rent: str = ""):
+    """입력 폼을 은행, 대출금, 월세가 담긴 고유 주소로 옮긴다."""
+    catalog = genrank.get_catalog()
+    claim = catalog.find("loan", bank)
+    if claim is None:
+        return RedirectResponse("/", status_code=303)
+    loan_n, rent_n = _amount(loan), _amount(rent, MAX_RENT)
+    if loan_n and rent_n:
+        return RedirectResponse(f"/jeonse/{claim.slug}/{loan_n}/{rent_n}", status_code=303)
+    return _jeonse_error(request, catalog, claim, loan, rent)
+
+
+def _jeonse_error(request: Request, catalog: genrank.Catalog, claim: Claim, loan: str, rent: str):
+    """잘못 적은 칸은 그대로 두고, 계산은 기본값이나 맞게 적은 값으로 보여 준다."""
+    loan_n, rent_n = _amount(loan), _amount(rent, MAX_RENT)
+    error = " ".join([AMOUNT_ERROR] * (loan_n is None) + [RENT_ERROR] * (rent_n is None))
+    loan_n, rent_n = loan_n or DEFAULT_AMOUNT["loan"], rent_n or DEFAULT_RENT
+    return _jeonse_page(request, catalog, week.row(claim, loan_n), loan_n, rent_n,
+                        f"/jeonse/{claim.slug}/{loan_n}/{rent_n}", error=error, typed=(loan[:30], rent[:30]))
+
+
+@app.get("/jeonse/{slug}/{loan}/{rent}", response_class=HTMLResponse)
+def jeonse_bank(request: Request, slug: str, loan: str, rent: str):
+    catalog = genrank.get_catalog()
+    claim = catalog.find("loan", slug)
+    if claim is None:
+        return templates.TemplateResponse(request, "missing.html", {"path": "/", "choices": _choices(catalog)}, status_code=404)
+    loan_n, rent_n = _amount(loan), _amount(rent, MAX_RENT)
+    if loan_n is None or rent_n is None:
+        return _jeonse_error(request, catalog, claim, loan, rent)
+    return _jeonse_page(request, catalog, week.row(claim, loan_n), loan_n, rent_n, f"/jeonse/{slug}/{loan_n}/{rent_n}")
+
+
+@app.get(SAVING_HOME, response_class=HTMLResponse)
+def saving_home(request: Request):
+    catalog = genrank.get_catalog()
+    items = week.rows(catalog, DEFAULT_AMOUNT, ("deposit", "savings"))
     row = _first(catalog, items)
     finding = {
         "short": week.short_headline(catalog, items),
         "sentence": week.headline(catalog, items),
         "rows": week.largest_gaps(items),
     }
-    return _compare_page(request, catalog, row.claim, DEFAULT_AMOUNT[row.claim.kind], "/", row=row, finding=finding)
+    return _compare_page(request, catalog, row.claim, DEFAULT_AMOUNT[row.claim.kind], SAVING_HOME, row=row, finding=finding)
 
 
 @app.get("/go")
@@ -168,7 +273,7 @@ def go(request: Request, product: str = "", amount: str = ""):
     key = product.split("/", 1)
     claim = catalog.find(*key) if len(key) == 2 else None
     if claim is None:
-        return RedirectResponse("/", status_code=303)
+        return RedirectResponse(SAVING_HOME, status_code=303)
     value = _amount(amount)
     if value is None:
         return _compare_page(
@@ -357,6 +462,26 @@ def ai_interest(kind: str, slug: str, amount: str):
     )
 
 
+@app.get("/share/jeonse/{slug}/{loan}/{rent}.png")
+def share_jeonse(slug: str, loan: str, rent: str):
+    """전세·월세 공유 이미지. 공시는 조회하지 않고 AI가 말한 값과 넣은 월세만 쓴다."""
+    claim = genrank.get_catalog().find("loan", slug)
+    if claim is None:
+        return PlainTextResponse("찾는 상품이 없습니다.", status_code=404)
+    loan_n, rent_n = _amount(loan), _amount(rent, MAX_RENT)
+    if loan_n is None or rent_n is None:
+        return PlainTextResponse(f"{AMOUNT_ERROR} {RENT_ERROR}", status_code=422)
+    png = share.render(
+        claim.title,
+        f"AI가 말한 {claim.rate_label} {templates.env.filters['rate'](claim.rate)}",
+        f"{korean_won(loan_n)} 대출 · 월세 {korean_won(rent_n)}과 비교",
+        f"매달 이자 {loan_interest(loan_n, claim.rate, 1):,}원",
+        f"출처 GenRank.com · {claim.week} 주 측정",
+        question="전세일까 월세일까, 이 금리로 정해도 될까?",
+    )
+    return Response(png, media_type="image/png", headers={"Cache-Control": "public, max-age=3600"})
+
+
 @app.get("/share/{kind}/{slug}/{amount}.png")
 def share_image(kind: str, slug: str, amount: str):
     """공유 미리보기 이미지. 공시는 조회하지 않고 AI가 말한 값만 넣는다."""
@@ -377,7 +502,7 @@ def share_image(kind: str, slug: str, amount: str):
         f"{money} · AI 금리 기준",
         f"{'1년 내는 이자' if claim.kind == 'loan' else '1년 세후 이자'} {interest:,}원",
         f"출처 GenRank.com · {claim.week} 주 측정",
-        loan=claim.kind == "loan",
+        question=f"이 금리, 나도 {'빌릴' if claim.kind == 'loan' else '받을'} 수 있을까?",
     )
     return Response(png, media_type="image/png", headers={"Cache-Control": "public, max-age=3600"})
 
@@ -395,13 +520,15 @@ def health_genrank():
 
 @app.get("/robots.txt", response_class=PlainTextResponse)
 def robots():
-    return f"User-agent: *\nAllow: /\nDisallow: /go\nDisallow: /health\nDisallow: /ai-interest\nSitemap: {SITE}/sitemap.xml\n"
+    return f"User-agent: *\nAllow: /\nDisallow: /go\nDisallow: /jeonse?\nDisallow: /health\nDisallow: /ai-interest\nSitemap: {SITE}/sitemap.xml\n"
 
 
 @app.get("/sitemap.xml")
 def sitemap():
     catalog = genrank.get_catalog()
-    paths = ["/", "/week", "/check", "/calc"] + [f"/{c.kind}/{c.slug}/{DEFAULT_AMOUNT[c.kind]}" for c in catalog.claims]
+    paths = ["/", SAVING_HOME, "/week", "/check", "/calc"]
+    paths += [f"/jeonse/{c.slug}/{DEFAULT_AMOUNT['loan']}/{DEFAULT_RENT}" for c in catalog.claims if c.kind == "loan"]
+    paths += [f"/{c.kind}/{c.slug}/{DEFAULT_AMOUNT[c.kind]}" for c in catalog.claims]
     xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(
         f"<url><loc>{SITE}{path}</loc></url>" for path in paths
     ) + "</urlset>"

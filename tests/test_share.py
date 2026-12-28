@@ -85,9 +85,9 @@ def og_image(path):
 def test_product_page_points_to_its_image():
     base = "https://nae-ija.vercel.app"
     assert og_image("/deposit/busan-special/10000000") == f"{base}/share/deposit/busan-special/10000000.png?v=2026-12-20-4.20"
-    for path in ("/", "/check", "/week", "/calc"):
+    for path in ("/deposit", "/check", "/week", "/calc"):
         assert og_image(path) == f"{base}/static/share.png"
-    text = client.get("/").text
+    text = client.get("/deposit").text
     assert 'id="share" data-path="/deposit/busan-special/10000000"' in text and "링크 공유" in text
 
 

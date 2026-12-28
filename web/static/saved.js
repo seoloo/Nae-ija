@@ -23,9 +23,11 @@
     && typeof item.rate === "string" && /^\d{1,3}(\.\d{1,6})?$/.test(item.rate)
     && typeof item.label === "string" && item.label.length <= 10
     && typeof item.week === "string" && /^\d{4}-\d{2}-\d{2}$/.test(item.week)
-    && isInt(item.interest, 0, 1e11);
-  const pick = item => Object.fromEntries(FIELDS.map(field => [field, item[field]]));
-  const same = (a, b) => a.kind === b.kind && a.slug === b.slug;
+    && isInt(item.interest, 0, 1e11)
+    // rent는 전세·월세 화면에서 저장한 상품에만 있다.
+    && (item.rent === undefined || (item.kind === "loan" && isInt(item.rent, 1, 1e8)));
+  const pick = item => Object.fromEntries([...FIELDS, ...(item.rent === undefined ? [] : ["rent"])].map(field => [field, item[field]]));
+  const same = (a, b) => a.kind === b.kind && a.slug === b.slug && a.rent === b.rent;
 
   function read() {
     try {
@@ -75,6 +77,13 @@
     return current + ", AI 금리 기준 1년 이자 " + won(Math.abs(change)) + (change > 0 ? " 증가" : " 감소");
   }
 
+  // 월세와 견준 답이 새 AI 금리에서 바뀌었는지. 1년 이자와 1년 월세를 견준다.
+  function choiceText(item, now) {
+    const answer = interest => interest === item.rent * 12 ? "같음" : interest < item.rent * 12 ? "전세" : "월세";
+    const before = answer(item.interest), after = now && now.origin !== "manual" ? answer(now.interest) : before;
+    return " · AI 금리로 덜 드는 쪽 " + (before === after ? before : before + " → " + after);
+  }
+
   async function current(item) {
     try {
       const response = await fetch(`/ai-interest/${item.kind}/${item.slug}/${item.amount}`, {cache: "no-store"});
@@ -91,7 +100,9 @@
   const button = document.querySelector("#save");
   let syncButton = () => {};
   if (data && button) {
-    const item = pick(JSON.parse(data.textContent));
+    let item = pick(JSON.parse(data.textContent));
+    // 전세·월세 화면에서 월세를 움직이면 저장할 값도 바꾼다.
+    document.addEventListener("rentchange", e => { item = {...item, rent: e.detail}; syncButton(); });
     const note = document.querySelector("#save-note");
     const saved = () => read().some(other => same(other, item));
     syncButton = () => { button.textContent = saved() ? "저장한 상품 삭제" : "내 기기에 저장"; };
@@ -127,11 +138,12 @@
     section.hidden = !items.length;
     list.replaceChildren(...items.map(item => {
       const row = element("li");
-      const amount = (item.kind === "savings" ? "매달 " : "") + koreanWon(item.amount);
+      const amount = (item.kind === "savings" ? "매달 " : "") + koreanWon(item.amount)
+        + (item.rent === undefined ? "" : " 대출 · 월세 " + koreanWon(item.rent) + "과 비교");
       const status = element("p", "저장할 때 " + rateText(item.rate) + " (" + weekText(item.week) + ")", "saved-status");
       status.setAttribute("aria-live", "polite");
       const link = element("a", "상품 보기");
-      link.href = `/${item.kind}/${item.slug}/${item.amount}`;
+      link.href = item.rent === undefined ? `/${item.kind}/${item.slug}/${item.amount}` : `/jeonse/${item.slug}/${item.amount}/${item.rent}`;
       const drop = element("button", "삭제", "secondary");
       drop.type = "button";
       drop.setAttribute("aria-label", item.name + " 삭제");
@@ -139,7 +151,7 @@
       const actions = element("div", "", "saved-actions");
       actions.append(link, drop);
       row.append(element("h3", item.name), element("p", amount, "small"), status, actions);
-      current(item).then(now => { status.textContent = compareText(item, now); });
+      current(item).then(now => { status.textContent = compareText(item, now) + (item.rent === undefined ? "" : choiceText(item, now)); });
       return row;
     }));
   }

@@ -16,11 +16,12 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="{% block image_alt %}내 이자 — AI가 말한 금리, 내 돈으로 확인하기{% endblock %}">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/style.css">
 {% block extra_head %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
-<header><a href="/">내 이자</a><nav aria-label="메뉴"><a class="sub" href="/check">AI 답변 확인</a><a class="sub" href="/calc">직접 계산하기</a></nav></header>
+<header><a href="/">내 이자</a><nav aria-label="메뉴"><a class="sub" href="/deposit">예금·적금</a><a class="sub" href="/check">AI 답변 확인</a><a class="sub" href="/calc">계산기</a></nav></header>
 <main>
 {% block main %}{% endblock %}
 </main>

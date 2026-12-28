@@ -1,0 +1,75 @@
+/* 전세·월세 비교. 계약서 두 장 위에서 AI 도장과 공시 도장이 덜 드는 쪽으로 옮겨 간다. */
+.rent-page .rent-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.1fr) auto; }
+.contract-story { --gutter: 16px; margin-top: 18px !important; padding: 24px 28px 14px; border-radius: 22px; background: var(--cash-paper); }
+.answer { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; }
+.rent-page .answer-title { font-size: 34px; font-weight: 700; line-height: 1.2; letter-spacing: -.055em; color: var(--green); }
+[data-state=flipped] .answer-title { color: var(--loss); }
+.rent-page .answer-text { font-size: 18px; letter-spacing: -.03em; }
+.rent-page .answer-context { flex-basis: 100%; font-size: 13px; color: var(--muted); }
+.contracts { position: relative; display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--gutter); margin-top: 14px; }
+.sheet { grid-row: 1 / span 3; background: var(--field); border: 1px solid #d8cfba; border-radius: 4px; box-shadow: 0 2px 5px #4a3d2214; }
+.contract-row[data-row=ai] { grid-row: 2; } .contract-row[data-row=fss] { grid-row: 3; }
+.sheet-jeonse { grid-column: 1; } .sheet-wolse { grid-column: 2; }
+.contract-head,.contract-row { position: relative; grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--gutter); }
+.contract-head { grid-row: 1; padding-top: 14px; }
+.contract-head p { padding-inline: 18px; }
+.contract-head strong { display: block; font-size: 18px; letter-spacing: -.04em; }
+.contract-head span { display: block; color: var(--muted); font-size: 12px; }
+.contract-row { padding: 12px 0 16px; }
+.contract-row .row-label { grid-column: 1 / -1; justify-self: start; margin: 0 18px 5px; font-size: 13px; color: var(--muted); }
+.row-label strong { color: var(--ink); }
+.pay { padding-inline: 18px; font-size: 24px; font-weight: 700; line-height: 1.5; letter-spacing: -.05em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; color: var(--muted); }
+[data-pick=jeonse] .pay-jeonse,[data-pick=wolse] .pay-wolse { color: var(--ink); }
+/* 도장은 왼쪽 계약서의 오른쪽 끝에 두고, 월세면 한 장과 간격만큼 옮긴다. */
+.seal { position: absolute; right: calc(50% + var(--gutter) / 2 + 12px); bottom: 12px; display: grid; place-items: center; width: 46px; height: 46px; border: 2.5px solid currentColor; border-radius: 50%; font-size: 14px; font-weight: 700; letter-spacing: -.04em; rotate: -9deg; transition: translate .42s cubic-bezier(.3,.9,.3,1.15), opacity .2s; }
+.seal-ai { color: var(--green); }
+.seal-fss { color: var(--loss); }
+.contracts { container-type: inline-size; }
+[data-pick=wolse] .seal { translate: calc(50cqw + var(--gutter) / 2) 0; }
+/* 두 쪽이 같으면 어느 계약서에도 찍지 않는다. */
+[data-pick=same] .seal { opacity: 0; }
+.rent-ruler { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; margin-top: 16px; }
+.rent-ruler label { font-size: 13px; color: var(--muted); }
+.rent-ruler label[hidden] { display: none; }
+.rent-now { font-size: 18px; font-weight: 700; letter-spacing: -.03em; }
+.ruler-track { flex: 0 0 calc(100% - 28px); position: relative; height: 44px; margin-inline: 14px; }
+.ruler-track::before { content: ""; position: absolute; inset: 20px -14px auto; height: 4px; border-radius: 2px; background: #cfc5ae; }
+.ruler-band { position: absolute; top: 14px; height: 16px; left: var(--from); width: calc(var(--to) - var(--from)); background: #8d402a40; border-inline: 2px solid var(--loss); }
+.ruler-mark { position: absolute; left: var(--rent); top: 8px; width: 28px; height: 28px; margin-left: -14px; border-radius: 50%; background: var(--green); border: 3px solid var(--field); box-shadow: 0 1px 4px #0004; }
+.ruler-track input[type=range] { position: absolute; inset: 0 -14px; width: calc(100% + 28px); height: 44px; min-height: 44px; margin: 0; padding: 0; border: 0; background: none; opacity: 0; cursor: grab; }
+.ruler-track:has(input:focus-visible) .ruler-mark { outline: 3px solid var(--stamp); outline-offset: 2px; }
+.rent-page .band-text { font-size: 14px; }
+.band-key { display: inline-block; width: 16px; height: 10px; margin-right: 6px; background: #8d402a40; border-inline: 2px solid var(--loss); }
+.rent-page .actions:not(:has(#maturity)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.contract-story .notice { margin-bottom: 12px; }
+.rent-page .turning-point { margin-top: 14px; padding: 16px 18px; border: 1px solid #c1c6b6; border-radius: 14px; background: var(--soft-green); }
+.rent-page .even-line { margin-top: 4px; font-size: 17px; line-height: 1.5; }
+.even-line strong { font-size: 24px; color: var(--green); letter-spacing: -.03em; }
+.rent-page .term-line { margin-top: 6px; font-size: 14px; color: var(--muted); }
+.term-line strong { color: var(--ink); } .term-line .loss { color: var(--loss); }
+.legend-rent::before { width: 2px !important; height: 14px !important; background: var(--ink); }
+.bank-list .rate-interval { left: var(--from); right: calc(100% - var(--to)); }
+.bank-list .rent-line { position: absolute; top: -2px; bottom: -2px; left: var(--rent); width: 2px; margin-left: -1px; background: var(--ink); }
+.bank-list .finding-impact { font-variant-numeric: tabular-nums; }
+@media (max-width: 800px) {
+  .rent-page .rent-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .rent-page .rent-form label:first-child { grid-column: auto; }
+  .rent-page .rent-form label:nth-child(2) { grid-column: 2; grid-row: 1; }
+  .rent-page .rent-form button { padding-inline: 8px; }
+  .contract-story { --gutter: 8px; margin-top: 10px !important; padding: 12px 14px 3px; border-radius: 20px; }
+  .rent-page .answer-title { font-size: 27px; }
+  .rent-page .answer-text { font-size: 15px; }
+  .rent-page .answer-context { font-size: 12px; }
+  .contracts { margin-top: 8px; }
+  .contract-head { padding-top: 9px; }
+  .contract-head p { padding-inline: 10px; }
+  .contract-head strong { font-size: 15px; }
+  .contract-row { padding: 7px 0 9px; }
+  .contract-row .row-label { margin: 0 10px 1px; font-size: 12px; }
+  .pay { padding-inline: 10px; font-size: 18px; }
+  .seal { right: calc(50% + var(--gutter) / 2 + 6px); bottom: 4px; width: 34px; height: 34px; font-size: 11px; border-width: 2px; }
+  .rent-ruler { margin-top: 8px; }
+  .rent-now { font-size: 16px; }
+  .rent-page .band-text { font-size: 13px; }
+  .rent-page .even-line { font-size: 15px; }
+}

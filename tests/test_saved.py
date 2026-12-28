@@ -57,7 +57,7 @@ def test_save_button_is_hidden_until_script_runs():
     assert 'id="save" hidden>내 기기에 저장' in text
     assert "이 기기에만 저장됩니다." in text
     assert 'id="saved"' not in text
-    assert 'id="saved" aria-labelledby="saved-heading" hidden' in client.get("/").text
+    assert 'id="saved" aria-labelledby="saved-heading" hidden' in client.get("/deposit").text
 
 
 def test_current_ai_interest(monkeypatch):

@@ -4,7 +4,7 @@
 {% set money = ("매달 " if claim.kind == "savings" else "") ~ (r.amount | kwon) %}
 {% set result = r.low if found else r.ai %}
 {% set gap = r.gap_low if found else 0 %}
-{% block title %}{% if path == "/" %}내 이자: AI가 말한 금리, 나도 받을 수 있을까{% else %}{{ claim.title }} {{ money }}, AI가 말한 {{ claim.rate | rate }}와 이자 차이 | 내 이자{% endif %}{% endblock %}
+{% block title %}{% if path == "/deposit" %}예금·적금: AI가 말한 금리, 나도 받을 수 있을까 | 내 이자{% else %}{{ claim.title }} {{ money }}, AI가 말한 {{ claim.rate | rate }}와 이자 차이 | 내 이자{% endif %}{% endblock %}
 {% block description %}AI가 말한 {{ claim.title }} {{ claim.rate_label }} {{ claim.rate | rate }}를 금융감독원 공시와 견주고, {{ money }} 기준 1년 이자 차이를 계산합니다.{% endblock %}
 {% block image_alt %}{{ claim.title }} {{ money }}, AI가 말한 이자 {{ r.ai | won }} — 내 이자{% endblock %}
 {% block body_class %}cash-fan{% endblock %}
@@ -17,7 +17,7 @@
 <div class="fan-intro">
   <h1>AI가 말한 금리,<br class="mobile-break"> 나도 {{ "빌릴" if loan else "받을" }} 수 있을까?</h1>
   <p>{% if catalog.origin == "manual" %}이전 AI 기록으로 비교 중 · {{ week }} 주{% elif claim.origin == "manual" %}이번 주 답변에서는 확인되지 않아 {{ week }} 주 기록을 보여 줍니다{% elif catalog.stale %}갱신 전 AI 기록 · {{ week }} 주{% endif %}</p>
-  {% if path == "/" %}
+  {% if path == "/deposit" %}
   <p class="moment">만기 예금을 옮기기 전날 밤, 가입 전에 확인하세요.</p>
   {% if finding and finding.short %}<a class="finding-short" href="#week-finding"><span class="finding-kicker">{{ "이번 주의 발견" if catalog.origin == "api" and not catalog.stale else "측정 기록의 발견" }}</span><strong>{{ finding.short }}</strong><span class="finding-arrow" aria-hidden="true">↓</span></a>{% endif %}
   {% endif %}
@@ -149,9 +149,10 @@
   <p class="save-note" id="save-note" role="status" hidden>저장해 두면 다음에 왔을 때 AI가 말한 금리가 어떻게 바뀌었는지 보여 줍니다. 이 기기에만 저장됩니다.</p>
 </section>
 <section class="compare-more" aria-label="다른 방법으로 확인">
+  {% if loan %}<a class="check-link" href="/jeonse/{{ claim.slug }}/{{ r.amount }}/{{ default_rent }}">월세와 매달 내는 돈 비교 <span aria-hidden="true">›</span></a>{% endif %}
   <a class="check-link" href="/check">받은 AI 답변 붙여넣기 <span aria-hidden="true">›</span></a>
 </section>
-{% if path == "/" %}
+{% if path == "/deposit" %}
 <section class="week-line" id="week-finding" aria-labelledby="finding-heading">
   <h2 id="finding-heading">AI가 말한 금리와 공시를 모두 견줘 보니</h2>
   {% if finding and finding.sentence %}
@@ -181,10 +182,7 @@
   {% endif %}
   <a href="/week">이번 주 금리 모두 보기</a>
 </section>
-<section class="saved" id="saved" aria-labelledby="saved-heading" hidden>
-  <h2 id="saved-heading">저장한 상품</h2>
-  <ul class="week-list"></ul>
-</section>
+{% include "saved.html" %}
 {% endif %}
 <section class="evidence">
   <h2>어디서 확인했나요?</h2>

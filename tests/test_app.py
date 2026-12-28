@@ -122,7 +122,7 @@ def test_lookup_failure_does_not_leak_key(monkeypatch):
 def test_home_shows_gap_and_sources(monkeypatch):
     monkeypatch.setattr(genrank, "get_catalog", lambda: genrank.Catalog((BUSAN,), BUSAN.week, "manual"))
     disclose(monkeypatch, Disclosure("202612", D("2.1"), D("4.2"), "신규고객 1.40%p"))
-    r = client.get("/")
+    r = client.get("/deposit")
     assert r.status_code == 200
     for text in ("177,660원", "신규고객 1.40%p", "출처: GenRank.com", "금융상품통합비교공시시스템(금융감독원) 금융회사 상품정보"):
         assert text in r.text
@@ -182,7 +182,7 @@ def test_live_catalog_is_rendered_not_manual_rate(monkeypatch):
     item = replace(BUSAN, rate=D("3.12"), models=("API 테스트 모델",))
     catalog = genrank.Catalog((item,), "2026-12-20", "api")
     monkeypatch.setattr(genrank, "get_catalog", lambda: catalog)
-    response = client.get("/")
+    response = client.get("/deposit")
     assert response.status_code == 200
     assert "3.12%" in response.text
     assert "API 테스트 모델" in response.text
@@ -191,7 +191,7 @@ def test_live_catalog_is_rendered_not_manual_rate(monkeypatch):
 
 def test_disclosure_text_is_escaped(monkeypatch):
     disclose(monkeypatch, Disclosure("202612", D("2.1"), D("4.2"), "<script>x</script>"))
-    assert "<script>" not in client.get("/").text
+    assert "<script>" not in client.get("/deposit").text
 
 
 # 직접 계산
@@ -270,10 +270,10 @@ def test_share_image_alt_names_product_and_amount():
 
 def test_scenarios_are_radios_and_single_rate_has_plain_heading(monkeypatch):
     disclose(monkeypatch, Disclosure("202612", D("2.1"), D("4.2")))
-    text = client.get("/").text
+    text = client.get("/deposit").text
     assert 'role="radiogroup"' in text and 'aria-checked="true"' in text and "aria-pressed" not in text
     disclose(monkeypatch, Disclosure("202612", D("4.2"), D("4.2")))
-    text = client.get("/").text
+    text = client.get("/deposit").text
     assert '<h2 id="condition-heading">공시 금리</h2>' in text and "radiogroup" not in text
 
 

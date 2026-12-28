@@ -39,6 +39,7 @@ class Disclosure:
     conditions: str = ""
     member: str = ""
     limit: int | None = None
+    floor: Decimal | None = None  # 전세대출의 공시 최저금리. AI가 말한 최저금리와 같은 종류끼리 견줄 때 쓴다.
 
 
 def _fetch_page(claim: Claim, page: int = 1) -> dict:
@@ -143,15 +144,15 @@ def _lookup(claim: Claim, result: dict) -> Disclosure | None:
     product = next(iter(products.values()))
 
     if claim.kind == "loan":
-        rates = [
-            _rate(o["lend_rate_avg"])
-            for o in options
-            if o["rpay_type_nm"].startswith("만기일시") and o["lend_rate_avg"]
-        ]
-        rates = [rate for rate in rates if rate is not None]
-        if not rates:
+        def rates(field: str) -> list[Decimal]:
+            values = [_rate(o[field]) for o in options
+                      if o["rpay_type_nm"].startswith("만기일시") and o.get(field)]
+            return [rate for rate in values if rate is not None]
+
+        average = rates("lend_rate_avg")
+        if not average:
             return None
-        return Disclosure(month, min(rates), max(rates))
+        return Disclosure(month, min(average), max(average), floor=min(rates("lend_rate_min"), default=None))
 
     # 화면의 계산이 12개월 단리라서 같은 조건의 금리만 쓴다.
     for o in options:
