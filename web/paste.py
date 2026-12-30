@@ -80,7 +80,7 @@ class Item:
     """공시 상품에 연결한 금리 하나."""
 
     claim: Claim
-    product: Product  # 견줄 공시. 전세대출은 은행 단위다.
+    product: Product  # 비교할 공시. 전세대출은 은행 단위다.
     base_rate: Decimal | None = None  # 최고금리와 함께 말한 기본금리
     by_channel: bool = False
     codes: frozenset[str] = frozenset()  # 이 이름이 가리킬 수 있는 공시 상품 코드

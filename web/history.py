@@ -1,0 +1,89 @@
+"""최근 9주 동안 AI가 은행별 전세대출 금리를 말한 답.
+
+답변마다 말한 AI와 금리 종류가 달라, 대표값을 이어 "금리가 바뀌었다"고 하지 않고 답을 하나씩 센다.
+파일은 pipeline.catalog가 만들며 AI가 말한 금리, 종류, 모델명, 측정 주만 담는다.
+"""
+
+import json
+from dataclasses import dataclass
+from datetime import date, timedelta
+from decimal import Decimal
+from pathlib import Path
+
+from web import genrank, jeonse
+from web.claims import Claim
+from web.interest import loan_interest
+
+FILE = Path(__file__).with_name("loan_history.json")
+WEEKS = 9
+LABELS = ("평균금리", "최저금리")
+
+
+@dataclass(frozen=True)
+class Said:
+    week: str
+    company: str
+    model: str
+    rate: Decimal
+    label: str
+
+
+@dataclass(frozen=True)
+class Asked:
+    said: Said
+    interest: int
+    pick: str
+
+
+def first_week(week: str) -> str:
+    return (date.fromisoformat(week) - timedelta(weeks=WEEKS - 1)).isoformat()
+
+
+def next_check(week: str) -> date:
+    """다음 측정 주를 확인하기 시작하는 월요일."""
+    return date.fromisoformat(week) + timedelta(days=8)
+
+
+def to_row(said: Said) -> dict:
+    return {"week": said.week, "company": said.company, "model": said.model,
+            "rate": str(said.rate), "label": said.label}
+
+
+def from_row(row: dict) -> Said:
+    rate = Decimal(row["rate"])
+    if (not rate.is_finite() or not 0 < rate <= 30 or row["label"] not in LABELS
+            or not all(isinstance(row[k], str) and row[k] for k in ("company", "model"))):
+        raise ValueError("history row")
+    return Said(date.fromisoformat(row["week"]).isoformat(), row["company"], row["model"], rate, row["label"])
+
+
+def read_file(path: Path | None = None) -> tuple[Said, ...]:
+    """저장해 둔 답. 없거나 읽을 수 없으면 비어 있다."""
+    try:
+        data = json.loads((path or FILE).read_text(encoding="utf-8"))
+        return tuple(from_row(row) for row in data["answers"])
+    except (OSError, ValueError, KeyError, TypeError, ArithmeticError, AttributeError):
+        return ()
+
+
+def answers(claim: Claim, catalog: genrank.Catalog) -> tuple[Said, ...]:
+    """이 은행의 금리를 말한 답을 최근 주부터. 파일에 없는 주는 지금 보여 주는 금리로 채운다."""
+    if claim.kind != "loan":
+        return ()
+    first = first_week(catalog.week)
+    found = [s for s in read_file() if s.company == claim.company and first <= s.week <= catalog.week]
+    if claim.origin == "api" and claim.rate_label in LABELS and not any(s.week == claim.week for s in found):
+        found += [Said(claim.week, claim.company, model, claim.rate, claim.rate_label) for model in claim.models]
+    return tuple(sorted(found, key=lambda s: (-date.fromisoformat(s.week).toordinal(), s.model)))
+
+
+def asked(claim: Claim, catalog: genrank.Catalog, loan: int, rent: int) -> tuple[Asked, ...]:
+    """답마다 매달 이자를 계산해 월세와 비교한다. 답이 하나뿐이면 비교할 것이 없어 비운다."""
+    found = answers(claim, catalog)
+    if len(found) < 2:
+        return ()
+    rows = []
+    for said in found:
+        interest = loan_interest(loan, said.rate, 1)
+        rows.append(Asked(said, interest, jeonse.pick(interest, rent)))
+    return tuple(rows)

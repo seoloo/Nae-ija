@@ -4,9 +4,10 @@
 {% set label = "금리" if claim.rate_label == "금리" else claim.rate_label %}
 {% set ai_label = "AI가 말한 " ~ label %}
 {% macro left(value, ends) %}{{ ((value - ends[0]) / (ends[1] - ends[0]) * 100) | round(2) }}%{% endmacro %}
+{% macro brand(c, text) %}{% if c.brand %}<a href="{{ c.brand }}">{{ text }}</a>{% else %}{{ text }}{% endif %}{% endmacro %}
 {% block title %}{% if home %}전세일까 월세일까, AI가 말한 금리로 정해도 될까? | 내 이자{% else %}{{ claim.bank }} 전세대출 {{ c.loan | kwon }}, 월세 {{ c.rent | kwon }}과 비교 | 내 이자{% endif %}{% endblock %}
-{% block description %}{% if home %}AI가 말한 전세대출 금리로 고르면 전세, 공시 금리로 고르면 월세. 답이 뒤집히는 월세 구간을 금융감독원 공시와 견줘 보여 줍니다.{% else %}AI가 말한 {{ claim.title }} {{ label }} {{ claim.rate | rate }}로 {{ c.loan | kwon }}을 빌릴 때 매달 내는 이자를 월세 {{ c.rent | kwon }}, 금융감독원 공시 금리와 견줍니다.{% endif %}{% endblock %}
-{% block image_alt %}{{ claim.title }} {{ c.loan | kwon }}, AI가 말한 금리로 매달 내는 이자 {{ c.ai | won }} — 내 이자{% endblock %}
+{% block description %}{% if home %}AI가 말한 전세대출 금리와 금융감독원 공시 금리로 매달 이자를 계산해 월세와 비교하고, 두 금리의 답이 달라지는 월세 구간을 표시합니다.{% else %}AI가 말한 {{ claim.title }} {{ label }} {{ claim.rate | rate }}와 금융감독원 공시 금리로 {{ c.loan | kwon }}의 매달 이자를 계산해 월세 {{ c.rent | kwon }}과 비교합니다.{% endif %}{% endblock %}
+{% block image_alt %}{{ claim.title }} {{ c.loan | kwon }}, AI가 말한 금리로 매달 내는 이자 {{ c.ai | won }} | 내 이자{% endblock %}
 {% block body_class %}cash-fan rent-page{% endblock %}
 {% block extra_head %}
 <link rel="stylesheet" href="/static/fan.css">
@@ -17,13 +18,13 @@
 {% block main %}
 <div class="fan-intro">
   <h1>전세일까 월세일까,<br class="mobile-break"> AI가 말한 금리로 정해도 될까?</h1>
-  {% if home %}<p class="moment">집 계약 전날, 도장 찍기 전에 확인하세요.</p>{% endif %}
+  {% if home %}<p class="moment">집 계약 전에 2년 동안 낼 돈을 비교하세요.</p>{% endif %}
   {% if catalog.origin == "manual" %}<p>이전 AI 기록으로 비교 중 · {{ week }} 주</p>
   {% elif claim.origin == "manual" or claim.week != catalog.week %}<p>이번 주 답변에서는 확인되지 않아 {{ week }} 주 기록을 보여 줍니다</p>
-  {% elif catalog.stale %}<p>갱신 전 AI 기록 · {{ week }} 주</p>{% endif %}
-  {% if finding and finding.short %}<a class="finding-short" href="#week-finding"><span class="finding-kicker">{{ "이번 주의 발견" if catalog.origin == "api" and not catalog.stale else "측정 기록의 발견" }}</span><strong>{{ finding.short }}</strong><span class="finding-arrow" aria-hidden="true">↓</span></a>{% endif %}
+  {% elif catalog.stale %}<p>새 AI 답변을 받지 못해 {{ week }} 주 답변으로 비교합니다</p>{% endif %}
 </div>
 
+{% if state %}<p class="state-note">{{ {"empty": "공시에 상품이 없을 때", "slow": "공시 응답이 늦을 때", "error": "공시를 불러오지 못했을 때", "old": "새 AI 답변을 받지 못했을 때"}[state] }} 나오는 화면의 예시입니다. <a href="/">실제 화면 보기</a></p>{% endif %}
 <section class="input-area" aria-label="내 조건 넣기">
   {% if error %}<p class="errors" role="alert" id="amount-error">{{ error }}</p>{% endif %}
   <form action="/jeonse" method="get" class="input-form rent-form">
@@ -39,16 +40,17 @@
       <span class="amount-field"><input name="rent" id="rent" inputmode="numeric" value="{{ typed[1] }}" required{% if error %} aria-describedby="amount-error"{% endif %}><span>원</span></span>
     </label>
     <button type="submit">비교하기</button>
+    <p class="slow-note" id="slow-note" role="status"{% if state != "slow" %} hidden{% endif %}>공시 응답이 늦어지고 있습니다. 6초 안에 응답이 없으면 AI 금리로 계산한 결과만 표시합니다.</p>
   </form>
 </section>
 
 <section class="contract-story" id="story" data-state="{{ 'unchecked' if not found else 'flipped' if c.flipped else 'agreed' }}" aria-label="전세와 월세 비교">
   <div class="answer" id="answer" aria-live="polite" aria-atomic="true">
     {% if not found %}
-    <p class="answer-title">AI 금리만 계산했어요</p>
+    <p class="answer-title">AI 금리로만 계산했습니다</p>
     <p class="answer-text"><span>매달 덜 드는 쪽</span> <span>AI <b data-pick-of="ai">{{ names.get(c.ai_pick, "차이 없음") }}</b></span></p>
     {% else %}
-    <p class="answer-title" id="answer-title">{{ "답이 뒤집힙니다" if c.flipped else "두 금리의 답이 같아요" if c.ai_pick == c.fss_pick else "뒤집히기 직전이에요" }}</p>
+    <p class="answer-title" id="answer-title">{{ "답이 뒤집힙니다" if c.flipped else "두 금리의 답이 같습니다" if c.ai_pick == c.fss_pick else "한쪽은 전세와 월세가 같습니다" }}</p>
     <p class="answer-text"><span>매달 덜 드는 쪽</span> <span>AI <b data-pick-of="ai">{{ names.get(c.ai_pick, "차이 없음") }}</b> · 공시 <b data-pick-of="fss">{{ names.get(c.fss_pick, "차이 없음") }}</b></span></p>
     {% endif %}
   </div>
@@ -61,7 +63,7 @@
       <p><strong>월세 계약서</strong><span>매달 집주인에게</span></p>
     </div>
     <div class="contract-row" data-row="ai" data-pick="{{ c.ai_pick }}">
-      <p class="row-label">{{ ai_label }} <strong>{{ claim.rate | rate }}</strong></p>
+      <p class="row-label"><a href="{{ claim.source }}" aria-label="{{ ai_label }} {{ claim.rate | rate }}, GenRank {{ week }} 주 질문 보기">{{ ai_label }} <strong>{{ claim.rate | rate }}</strong> <small>GenRank {{ week }} 주</small></a></p>
       <p class="pay pay-jeonse">{{ c.ai | won }}</p>
       <p class="pay pay-wolse" data-rent>{{ c.rent | won }}</p>
       <span class="seal seal-ai" aria-hidden="true"><span>AI</span><small>선택</small></span>
@@ -74,10 +76,48 @@
       <span class="seal seal-fss" aria-hidden="true"><span>공시</span><small>선택</small></span>
     </div>
     {% endif %}
+    {% if found %}
+    <div class="sign-row" id="sign" hidden>
+      <button type="button" class="sign" data-side="jeonse" aria-describedby="year-hint">전세 2년 이자 보기</button>
+      <button type="button" class="sign" data-side="wolse" aria-describedby="year-hint">월세 2년 합계 보기</button>
+    </div>
+    {% endif %}
   </div>
 
+  {% if found %}
+  {% set difference = c.term_gap | abs %}
+  {% set bundle = 1 if difference <= 500000 else (difference / 350000) | round(0, 'ceil') | int %}
+  {% set unit = 50000 * bundle %}
+  {% set count = (difference / unit) | round(0, 'ceil') | int %}
+  {% set columns = count if count <= 4 else (count + 1) // 2 %}
+  <div class="years" id="years">
+    <p class="year-hint" id="year-hint" hidden>버튼을 누르고 있으면 한 달씩 지나고, 떼면 멈춥니다.</p>
+    <div class="year-track" id="year-track" aria-hidden="true" hidden><span></span></div>
+    <div class="year-copy">
+      <p class="year-label" id="year-label">전세 2년, AI 금리로 계산한 이자보다</p>
+      <p class="year-line"><strong id="year-amount"{% if c.term_gap > 0 %} class="loss"{% endif %}>{{ difference | won }}</strong> <span id="year-unit">{{ "더 냅니다" if c.term_gap > 0 else "덜 냅니다" if c.term_gap else "차이" }}</span></p>
+      <p class="year-other" id="year-other">{% if c.rent_gap %}월세라면 <b>{{ c.rent_gap | abs | won }}</b> {{ "덜" if c.rent_gap > 0 else "더" }} 냅니다{% else %}월세와 같은 금액입니다{% endif %}</p>
+    </div>
+    {% if count %}
+    <div class="year-money">
+      <div class="scene term-notes" aria-hidden="true" style="--columns:{{ columns }}">
+        {% for i in range(count) %}
+          {% if i % columns == 0 %}<div class="note-row">{% endif %}
+          {% set capacity = [unit, difference - i * unit] | min %}
+          <span class="note-slot" style="--capacity:{{ capacity / unit }};--filled:1"><span class="note-outline"></span><span class="note-face"><img alt="" src="/static/note-50000.jpg" width="560" height="247"></span></span>
+          {% if (i + 1) % columns == 0 or loop.last %}</div>{% endif %}
+        {% endfor %}
+      </div>
+      <p class="term-count" id="note-text">{% if difference < 50000 %}오만 원권 한 장보다 적은 금액{% else %}오만 원권 <b>{{ difference // 50000 }}장</b>{% if difference % 50000 %} + {{ (difference % 50000) | won }}{% endif %}{% endif %}{% if bundle > 1 %} · 그림 1개는 {{ bundle }}장 묶음{% endif %}</p>
+    </div>
+    {% endif %}
+    <p class="year-assume">공시 평균금리 {{ found.low | rate }}가 2년 동안 유지된다고 가정한 금액입니다.</p>
+    <p class="sr-only" id="year-status" role="status"></p>
+  </div>
+  {% endif %}
+
   <div class="rent-ruler" id="ruler" style="--rent:{{ left(c.rent, axis) }}{% if c.band %};--from:{{ left(c.band[0], axis) }};--to:{{ left(c.band[1], axis) }}{% endif %}">
-    <label for="rent-range" id="rent-range-label" hidden>월세를 움직여 보세요</label>
+    <label for="rent-range" id="rent-range-label" hidden>월세 조정</label>
     <output class="rent-now" id="rent-now" for="rent-range">월세 {{ c.rent | kwon }}</output>
     <div class="ruler-track">
       {% if c.band %}<span class="ruler-band" aria-hidden="true"></span>{% endif %}
@@ -89,39 +129,43 @@
 
   <div class="source-caption" role="group" aria-label="AI 금리 출처">
     <a href="{{ claim.source }}">GenRank 질문 보기 · <span class="when">{{ week }} 주</span></a>
-    <p class="claim-origin">{% if claim.origin == "api" %}GenRank API 응답{% if catalog.stale %} · 갱신 전{% endif %}{% else %}이전 기록{% endif %}</p>
+    {% if claim.brand %}<a href="{{ claim.brand }}">GenRank {{ claim.bank }}</a>{% endif %}
+    <p class="claim-origin">{% if claim.origin == "api" %}GenRank API 응답{% if catalog.stale %} · 갱신 전{% endif %}{% else %}이전 기록{% endif %}{% if next_check %} · 다음 AI 답변 {{ next_check.month }}월 {{ next_check.day }}일 월요일{% endif %}</p>
   </div>
   {% if not found %}
     <p class="notice" role="status"><strong>{{ "공시를 불러오지 못했습니다" if failed else "공시에서 확인 안 됨" }}</strong> · {% if failed %}잠시 뒤 다시 확인해 주세요. <a href="{{ path }}">다시 확인</a>{% else %}이 은행의 만기일시상환 평균금리가 공시에 없습니다.{% endif %}</p>
   {% endif %}
 </section>
 
+{% if finding and finding.short %}
+<p class="finding-short"><a href="#week-finding"><span class="finding-kicker">{{ "이번 주 결과" if catalog.origin == "api" and not catalog.stale else "이전 측정 결과" }}</span> <strong>{{ finding.short }}</strong></a> <a class="finding-source" href="{{ claim.source }}">GenRank 질문 보기</a></p>
+{% endif %}
+
 <section class="turning-point" aria-labelledby="turning-heading">
-  <h2 id="turning-heading">은행에서 이 숫자만 확인하세요</h2>
+  <h2 id="turning-heading">전세와 월세가 같아지는 금리</h2>
   <p class="even-line">내 전세대출 금리가 <strong id="even-rate">{{ c.even | rate }}</strong>보다 낮으면 전세, 높으면 월세가 매달 덜 듭니다.</p>
-  {% if found and c.term_gap %}
-  {% set difference = c.term_gap | abs %}
-  {% set bundle = 1 if difference <= 500000 else (difference / 350000) | round(0, 'ceil') | int %}
-  {% set unit = 50000 * bundle %}
-  {% set count = (difference / unit) | round(0, 'ceil') | int %}
-  {% set columns = count if count <= 4 else (count + 1) // 2 %}
-  <div class="term-visual">
-    <div class="term-copy">
-      <p class="term-label">AI 금리 대비 2년 이자 차이</p>
-      <p class="term-line"><strong{% if c.term_gap > 0 %} class="loss"{% endif %}>{{ difference | won }}</strong> {{ "더 듭니다" if c.term_gap > 0 else "덜 듭니다" }}</p>
-      <p class="term-count">{% if difference < 50000 %}오만 원권 한 장보다 적은 금액{% else %}오만 원권 <b>{{ difference // 50000 }}장</b>{% if difference % 50000 %} + {{ (difference % 50000) | won }}{% endif %}{% endif %}{% if bundle > 1 %} · 그림 1개는 {{ bundle }}장 묶음{% endif %}</p>
-    </div>
-    <div class="scene term-notes" aria-hidden="true" style="--columns:{{ columns }}">
-      {% for i in range(count) %}
-        {% if i % columns == 0 %}<div class="note-row">{% endif %}
-        {% set capacity = [unit, difference - i * unit] | min %}
-        <span class="note-slot" style="--capacity:{{ capacity / unit }};--filled:1"><span class="note-face"><img alt="" src="/static/note-50000.jpg" width="560" height="247"></span></span>
-        {% if (i + 1) % columns == 0 or loop.last %}</div>{% endif %}
-      {% endfor %}
-    </div>
-  </div>
-  {% endif %}
 </section>
+
+{% if asked %}
+{% set jeonse_count = asked | selectattr("pick", "equalto", "jeonse") | list | length %}
+{% set wolse_count = asked | selectattr("pick", "equalto", "wolse") | list | length %}
+<section class="asked" id="asked" aria-labelledby="asked-heading">
+  <h2 id="asked-heading">{{ asked_weeks }}주간 AI 답변별 비교</h2>
+  <p class="asked-count">{{ claim.bank }} 전세대출 금리가 나온 AI 답변은 {{ asked | length }}개입니다. 월세 <span data-rent>{{ c.rent | won }}</span>과 비교하면 <b>전세가 덜 드는 답변이 <span id="asked-jeonse">{{ jeonse_count }}</span>개, 월세가 덜 드는 답변이 <span id="asked-wolse">{{ wolse_count }}</span>개</b>입니다.</p>
+  <ol class="asked-list">
+  {% for item in asked %}
+    <li data-interest="{{ item.interest }}" data-pick="{{ item.pick }}">
+      <span class="asked-week">{{ item.said.week[5:7] | int }}월 {{ item.said.week[8:] | int }}일 주</span>
+      <span class="asked-rate">{{ item.said.model }} <span class="when">{{ item.said.label }} <strong>{{ item.said.rate | rate }}</strong></span></span>
+      <span class="asked-pay">매달 {{ item.interest | won }}</span>
+      <span class="asked-pick">{{ names.get(item.pick, "같음") }}</span>
+    </li>
+  {% endfor %}
+  </ol>
+  <p class="small">{% if asked | map(attribute="said.label") | unique | list | length > 1 %}최저금리와 평균금리가 섞여 있어 주별 금리 변화로 볼 수 없습니다. {% endif %}{% if next_check %}새 답변은 {{ next_check.month }}월 {{ next_check.day }}일 월요일부터 추가됩니다.{% endif %}</p>
+  <p class="links"><a href="{{ claim.source }}">GenRank 질문 보기</a>{% if claim.brand %}<a href="{{ claim.brand }}">GenRank {{ claim.bank }}</a>{% endif %}</p>
+</section>
+{% endif %}
 
 <section class="actions" aria-label="다음 단계">
   <button type="button" class="primary" id="copy">은행에 물어볼 질문 복사</button>
@@ -129,7 +173,7 @@
   <button type="button" class="secondary" id="save" hidden>내 기기에 저장</button>
   <button type="button" class="secondary" id="share" data-path="{{ share_path }}" data-title="{{ claim.bank }} 전세대출과 월세 비교 | 내 이자">링크 공유</button>
   <p class="feedback" id="feedback" role="status"></p>
-  <p class="save-note" id="save-note" role="status" hidden>저장해 두면 다음에 왔을 때 AI 금리와 덜 드는 쪽이 바뀌었는지 보여 줍니다. 이 기기에만 저장됩니다.</p>
+  <p class="save-note" id="save-note" role="status" hidden>저장하면 다음 방문 때 AI 금리가 달라졌는지, 전세와 월세 중 덜 드는 쪽이 바뀌었는지 확인할 수 있습니다. 이 기기에만 저장됩니다.</p>
 </section>
 
 <section class="compare-more" aria-label="다른 방법으로 확인">
@@ -139,28 +183,29 @@
 
 {% if home %}
 <section class="week-line" id="week-finding" aria-labelledby="finding-heading">
-  <h2 id="finding-heading">은행마다 답이 바뀌는 월세</h2>
+  <h2 id="finding-heading">은행별로 답이 바뀌는 월세</h2>
   {% if finding.banks %}
-  {% if finding.sentence %}<p class="finding-sentence">{{ finding.sentence }}</p>{% endif %}
-  <p class="small">{{ c.loan | kwon }}을 빌리고 월세 {{ c.rent | kwon }}과 견주면 은행 {{ finding.banks | length }}곳 중 {{ finding.flipped }}곳에서 답이 뒤집힙니다. 구간이 넓은 순서이며 추천이 아닙니다.</p>
+  {% if finding.sentence %}<p class="finding-sentence">{{ finding.sentence }}</p>
+  <p class="links"><a href="{{ claim.source }}">GenRank 질문 보기 · {{ week }} 주</a></p>{% endif %}
+  <p class="small">{{ c.loan | kwon }}을 빌려 월세 {{ c.rent | kwon }}과 비교하면 은행 {{ finding.banks | length }}곳 중 {{ finding.flipped }}곳에서 답이 뒤집힙니다. 구간이 넓은 순서이며 추천이 아닙니다.</p>
   <div class="finding-legend" aria-hidden="true"><span class="legend-ai">AI 금리 이자</span><span class="legend-base">공시 평균 이자</span><span class="legend-rent">월세</span></div>
   <div class="bank-axis finding-axis" aria-hidden="true"><span>{{ finding.axis[0] | kwon }}</span><span>매달 내는 돈</span><span>{{ finding.axis[1] | kwon }}</span></div>
   <ul class="week-list finding-list bank-list">
   {% for item in finding.banks %}{% set b = item.row.claim %}{% set o = item.choice %}{% set f = item.row.found %}
     <li>
-      <h3>{{ b.bank }} <span class="bank-verdict{% if o.flipped %} is-flipped{% endif %}">{{ "답이 뒤집힘" if o.flipped else "답이 같음" if o.ai_pick == o.fss_pick else "경계에 있음" }}</span></h3>
+      <h3>{{ brand(b, b.bank) }} <span class="bank-verdict{% if o.flipped %} is-flipped{% endif %}">{{ "답이 뒤집힘" if o.flipped else "답이 같음" if o.ai_pick == o.fss_pick else "한쪽은 같음" }}</span></h3>
       <div class="bank-interval">
         <div class="rate-track" aria-hidden="true" data-coincident="{{ 'true' if o.ai == o.fss else 'false' }}" style="--base:{{ left(o.fss, finding.axis) }};--ai:{{ left(o.ai, finding.axis) }};--rent:{{ left(o.rent, finding.axis) }};--from:{{ left([o.ai, o.fss] | min, finding.axis) }};--to:{{ left([o.ai, o.fss] | max, finding.axis) }}"><span class="rate-interval"></span><span class="rent-line"></span><span class="rate-marker base-marker"></span><span class="rate-marker ai-marker"></span></div>
         <p class="finding-impact"><span>AI {{ o.ai | won }}</span><span>공시 {{ o.fss | won }}</span></p>
       </div>
       <p class="finding-rates"><span>AI {{ b.rate_label }} <strong>{{ b.rate | rate }}</strong></span> <span>공시 평균금리 <strong>{{ f.low | rate }}</strong></span></p>
-      {% if item.below_floor %}<p class="finding-above">공시 최저금리 {{ f.floor | rate }}보다도 낮음</p>{% endif %}
+      {% if item.below_floor %}<p class="finding-above">공시 최저금리 {{ f.floor | rate }}보다 낮음</p>{% endif %}
       <p class="links"><a href="{{ b.source }}">GenRank 질문 보기 · {{ b.week }} 주</a><a href="/jeonse/{{ b.slug }}/{{ o.loan }}/{{ o.rent }}">이 은행으로 비교</a></p>
     </li>
   {% endfor %}
   </ul>
   {% else %}
-  <p>지금은 공시와 견준 전세대출 금리가 없습니다. 잠시 뒤 다시 확인해 주세요.</p>
+  <p>지금은 공시와 비교한 전세대출 금리가 없습니다. 잠시 뒤 다시 확인해 주세요.</p>
   {% endif %}
   <a href="/week">이번 주 금리 모두 보기</a>
 </section>
@@ -168,17 +213,17 @@
 {% endif %}
 
 <section class="evidence">
-  <h2>어디서 확인했나요?</h2>
+  <h2>금리 출처</h2>
   <div class="evidence-line">
     <div>
       <p><a href="{{ claim.source }}">출처: GenRank.com</a> · {{ week }} 주 측정</p>
-      <p>{{ claim.models | join(", ") }} · {{ label }} {{ claim.rate | rate }}</p>
+      <p>{{ brand(claim, claim.bank) }} · {{ claim.models | join(", ") }} · {{ label }} {{ claim.rate | rate }}</p>
       {% if found %}
       <p>{{ found.month[:4] }}년 {{ found.month[4:] | int }}월 공시 · 평균금리 {{ found.low | rate }}{% if found.high != found.low %} ~ {{ found.high | rate }}{% endif %}{% if found.floor %} · 최저금리 {{ found.floor | rate }}{% endif %}</p>
-      {% if bank.below_floor %}<p class="data-warning">AI가 말한 최저금리는 공시 최저금리보다도 낮습니다.</p>{% endif %}
+      {% if bank.below_floor %}<p class="data-warning">AI가 말한 최저금리는 공시 최저금리보다 낮습니다.</p>{% endif %}
       {% endif %}
-      {% if catalog.origin == "manual" %}<p class="data-warning">API에서 확인된 주장이 없어 이전에 직접 확인한 기록을 보여 줍니다. 실시간 AI 답변이 아닙니다.</p>
-      {% elif catalog.stale %}<p class="data-warning">최신 답변 갱신을 확인하지 못해 이전에 확인한 API 기록을 표시합니다.</p>{% endif %}
+      {% if catalog.origin == "manual" %}<p class="data-warning">이번에 받은 AI 답변에 금리가 없어 이전에 직접 확인한 기록을 표시합니다. 실시간 AI 답변이 아닙니다.</p>
+      {% elif catalog.stale %}<p class="data-warning">새 AI 답변을 불러오지 못해 이전에 받은 답변의 금리를 표시합니다.</p>{% endif %}
     </div>
     {% if found %}<a href="https://finlife.fss.or.kr/">공시 원본 확인</a>{% endif %}
   </div>
@@ -201,7 +246,7 @@
 
 <section class="method">
   <h2>계산 방법</h2>
-  <p>전세는 원금을 그대로 두고 이자만 내는 만기일시상환 대출의 한 달 이자입니다. 월세로 가는 집의 보증금은 대출 없이 내 돈으로 낸다고 봅니다. 보증료, 관리비, 세액공제, 이사비는 넣지 않았습니다.</p>
+  <p>전세는 이자만 내다가 만기에 원금을 갚는 만기일시상환 대출의 한 달 이자입니다. 월세 보증금은 대출 없이 낸다고 가정합니다. 보증료, 관리비, 세액공제, 이사비는 제외했습니다.</p>
   <p>최저금리와 평균금리는 종류가 다릅니다. 공시 평균금리는 공시 직전 달에 새로 나간 대출의 평균이고, 상품이 여럿이면 그중 가장 낮은 값을 씁니다. 실제 금리는 소득과 신용에 따라 다릅니다.</p>
   <p>공시 금리는 저장하지 않고 화면을 열 때마다 <a href="https://finlife.fss.or.kr/">금융감독원 금융상품한눈에</a>에서 가져옵니다.</p>
 </section>

@@ -5,13 +5,25 @@
 
 from dataclasses import dataclass
 from decimal import Decimal
+from urllib.parse import quote
 
 WEEK = "2026-12-20"
 GENRANK = "https://www.genrank.com/ko-kr/q/"
+BRAND = "https://www.genrank.com/ko-kr/e/"
 SAVING_Q = GENRANK + "financial-banks-transactional-general"
 LOAN_Q = GENRANK + "financial-loans-transactional-general-2"
 
 BANK, SAVINGS_BANK = "020000", "030300"
+# GenRank의 두 질문 화면에서 연결을 확인한 은행 페이지. 없는 은행은 질문 링크만 쓴다.
+BRAND_SLUGS = {
+    "국민은행": "kb국민은행", "농협은행": "nh농협은행", "기업은행": "ibk기업은행", "산업은행": "kdb산업은행",
+    "수협은행": "sh수협은행", "경남은행": "bnk경남은행", "SC제일은행": "sc제일은행", "iM뱅크": "im뱅크",
+    "HB저축은행": "hb저축은행", "OK저축은행": "ok저축은행",
+} | {name: name for name in (
+    "우리은행", "하나은행", "신한은행", "부산은행", "광주은행", "제주은행", "전북은행", "케이뱅크", "카카오뱅크", "토스뱅크",
+    "예가람저축은행", "웰컴저축은행", "애큐온저축은행", "키움저축은행", "동양저축은행", "청주저축은행", "참저축은행",
+    "안국저축은행", "안양저축은행", "대한저축은행", "더블저축은행", "상상인저축은행",
+)}
 
 
 @dataclass(frozen=True)
@@ -33,6 +45,12 @@ class Claim:
     @property
     def source(self) -> str:
         return LOAN_Q if self.kind == "loan" else SAVING_Q
+
+    @property
+    def brand(self) -> str:
+        """이 은행의 GenRank 페이지. 확인하지 못한 은행이면 빈 문자열."""
+        slug = BRAND_SLUGS.get(self.bank)
+        return BRAND + quote(slug) if slug else ""
 
     @property
     def title(self) -> str:

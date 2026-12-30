@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 
-from web import fss, genrank, jeonse, paste, share, week
+from web import fss, genrank, history, jeonse, paste, share, week
 from web.claims import WEEK, Claim
 from web.compare import MONTHS, compare
 from web.interest import deposit_interest, loan_interest, savings_interest
@@ -84,7 +84,7 @@ def _choices(catalog: genrank.Catalog, viewing: Claim | None = None) -> list[tup
 def _first(catalog: genrank.Catalog, items: list[week.Row]) -> week.Row:
     """예금·적금 화면의 첫 상품. 이번 주 예금 중 AI가 말한 금리와 공시 기본금리의 이자 차이가 가장 큰 상품.
 
-    견준 예금이 하나도 없으면 부산은행 특판, 그것도 없으면 예금의 첫 상품을 보여 준다.
+    비교한 예금이 하나도 없으면 부산은행 특판, 그것도 없으면 예금의 첫 상품을 보여 준다.
     items는 이번 주 예적금을 이미 조회한 결과라 같은 상품을 다시 조회하지 않는다.
     """
     compared = sorted((row for row in items if row.found and row.claim.kind == "deposit"),
@@ -153,12 +153,13 @@ def _compare_page(request: Request, catalog: genrank.Catalog, claim: Claim, amou
 
 
 def _jeonse_page(request: Request, catalog: genrank.Catalog, row: week.Row, loan: int, rent: int, path: str,
-                 finding: dict | None = None, error: str = "", typed: tuple[str, str] | None = None):
+                 finding: dict | None = None, error: str = "", typed: tuple[str, str] | None = None, state: str = ""):
     claim, found = row.claim, row.found
     choice = jeonse.choose(claim.rate, found.low if found else None, loan, rent)
     pays = [choice.ai] + ([choice.fss] if found else [])
     low, high = jeonse.axis(pays, rent)
     own_path = f"/jeonse/{claim.slug}/{loan}/{rent}"
+    current = catalog.origin == "api" and not catalog.stale
     return templates.TemplateResponse(
         request,
         "jeonse.html",
@@ -173,13 +174,20 @@ def _jeonse_page(request: Request, catalog: genrank.Catalog, row: week.Row, loan
             "choice": choice,
             "names": jeonse.NAMES,
             "axis": (low, high),
+            "asked": history.asked(claim, catalog, loan, rent),
+            "asked_weeks": history.WEEKS,
+            "next_check": history.next_check(catalog.week) if current else None,
+            "state": state,
+            "canonical": own_path if state else "",
             "loans": next((items for kind, _, items in _choices(catalog, claim) if kind == "loan"), []),
             "typed": typed or (f"{loan:,}", f"{rent:,}"),
             "error": error,
             "finding": finding,
             "visual": {"title": claim.title, "loan": loan, "rent": rent, "ai": choice.ai, "fss": choice.fss,
                        "aiRate": str(claim.rate), "aiLabel": claim.rate_label,
-                       "fssRate": str(found.low) if found else None, "base": f"/jeonse/{claim.slug}/{loan}/"},
+                       "fssRate": str(found.low) if found else None, "base": f"/jeonse/{claim.slug}/{loan}/",
+                       "aiMonths": jeonse.by_month(claim.rate, loan),
+                       "fssMonths": jeonse.by_month(found.low, loan) if found else None},
             # 이 기기에 저장할 수 있는 값. 공시 금리와 공시로 계산한 이자는 약관상 넣지 않는다.
             "keep": {"kind": "loan", "slug": claim.slug, "name": claim.title, "amount": loan, "rate": str(claim.rate),
                      "label": claim.rate_label, "week": claim.week,
@@ -253,6 +261,25 @@ def jeonse_bank(request: Request, slug: str, loan: str, rent: str):
     return _jeonse_page(request, catalog, week.row(claim, loan_n), loan_n, rent_n, f"/jeonse/{slug}/{loan_n}/{rent_n}")
 
 
+STATES = ("empty", "slow", "error", "old")
+
+
+@app.get("/state/{name}", response_class=HTMLResponse)
+def state_example(request: Request, name: str):
+    """빈 결과, 느린 응답, 조회 실패, 갱신 전 화면을 언제든 열어 보는 예시. 실제 안내와 같은 템플릿을 쓴다."""
+    catalog = genrank.get_catalog()
+    claim = next((c for c in catalog.claims if c.kind == "loan" and c.origin == catalog.origin), None)
+    if name not in STATES or claim is None:
+        return RedirectResponse("/", status_code=303)
+    loan = DEFAULT_AMOUNT["loan"]
+    if name == "old":
+        catalog = replace(catalog, stale=True)
+        row = week.row(claim, loan)
+    else:
+        row = week.Row(claim, reason=week.MISSING if name == "empty" else week.FAILED)
+    return _jeonse_page(request, catalog, row, loan, DEFAULT_RENT, f"/state/{name}", state=name)
+
+
 @app.get(SAVING_HOME, response_class=HTMLResponse)
 def saving_home(request: Request):
     catalog = genrank.get_catalog()
@@ -292,7 +319,7 @@ def _check_page(request: Request, *, text: str = "", amounts: dict | None = None
 
 
 def _result_row(item: paste.Item, amount: int, catalog: genrank.Catalog) -> dict:
-    """견줄 금리 종류에 맞춰 compare()에 넘기고, 화면에 쓸 값을 모은다."""
+    """비교할 금리 종류에 맞춰 compare()에 넘기고, 화면에 쓸 값을 모은다."""
     claim, found = item.claim, item.product.found
     target, against = found, ""
     if found and claim.kind != "loan":
@@ -520,7 +547,7 @@ def health_genrank():
 
 @app.get("/robots.txt", response_class=PlainTextResponse)
 def robots():
-    return f"User-agent: *\nAllow: /\nDisallow: /go\nDisallow: /jeonse?\nDisallow: /health\nDisallow: /ai-interest\nSitemap: {SITE}/sitemap.xml\n"
+    return f"User-agent: *\nAllow: /\nDisallow: /go\nDisallow: /jeonse?\nDisallow: /state\nDisallow: /health\nDisallow: /ai-interest\nSitemap: {SITE}/sitemap.xml\n"
 
 
 @app.get("/sitemap.xml")

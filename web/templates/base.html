@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}내 이자{% endblock %}</title>
-<meta name="description" content="{% block description %}AI가 말한 예금, 적금, 전세대출 금리를 금융감독원 공시와 견주고, 내 금액으로 이자가 얼마나 달라지는지 보여 줍니다.{% endblock %}">
-<link rel="canonical" href="{{ site }}{{ path }}">
+<meta name="description" content="{% block description %}AI가 말한 예금, 적금, 전세대출 금리를 금융감독원 공시와 비교하고, 내 금액으로 이자가 얼마나 달라지는지 보여 줍니다.{% endblock %}">
+<link rel="canonical" href="{{ site }}{{ canonical or path }}">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="내 이자">
 <meta property="og:title" content="{{ self.title() }}">
@@ -14,7 +14,7 @@
 <meta property="og:image" content="{{ site }}{{ share_image or '/static/share.png' }}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="{% block image_alt %}내 이자 — AI가 말한 금리, 내 돈으로 확인하기{% endblock %}">
+<meta property="og:image:alt" content="{% block image_alt %}내 이자, AI가 말한 금리와 공시 금리의 이자 비교{% endblock %}">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/style.css">

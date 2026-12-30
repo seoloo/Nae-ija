@@ -72,7 +72,7 @@ def test_week_page_lists_reasons_and_is_not_stored():
     r = client.get("/week")
     assert r.status_code == 200
     assert r.headers["Cache-Control"] == "no-store"
-    for text in (SENTENCE, "공시에서 확인 안 됨", "공시를 불러오지 못해 견주지 못했습니다", "우대조건 없이 받을 수 있음",
+    for text in (SENTENCE, "공시에서 확인 안 됨", "공시를 불러오지 못해 비교하지 못했습니다", "우대조건 없이 받을 수 있음",
                  "적음", "공시 평균금리 4.95% ~ 5.17%", "/deposit/busan-special/10000000", "GenRank 질문 보기 · 2026-12-20 주"):
         assert text in r.text
     assert r.text.index("부산은행") < r.text.index("수협은행") < r.text.index("하나은행")
@@ -87,7 +87,7 @@ def test_manual_and_stale_catalogs_name_the_week(monkeypatch):
 
     monkeypatch.setattr(genrank, "get_catalog", lambda: replace(API, stale=True))
     assert "2026-12-20 주 갱신 전 기록에서 AI가 말한 예적금 금리" in client.get("/deposit").text
-    assert "갱신 전 기록을 보여 줍니다" in client.get("/week").text
+    assert "이전에 받은 답변의 금리를 표시합니다" in client.get("/week").text
 
 
 def test_no_sentence_when_nothing_could_be_compared(monkeypatch):
@@ -95,15 +95,15 @@ def test_no_sentence_when_nothing_could_be_compared(monkeypatch):
         raise fss.Unavailable("test")
 
     monkeypatch.setattr(fss, "lookup", down)
-    assert "지금은 공시와 견준 예적금 금리가 없습니다" in client.get("/deposit").text
-    assert "지금은 공시와 견준 예적금 금리가 없습니다" in client.get("/week").text
+    assert "지금은 공시와 비교한 예적금 금리가 없습니다" in client.get("/deposit").text
+    assert "지금은 공시와 비교한 예적금 금리가 없습니다" in client.get("/week").text
 
 
 def test_home_shows_finding_in_first_html(fake):
     r = client.get("/deposit")
     assert 'href="/week">이번 주 금리 모두 보기' in r.text
     assert SENTENCE in r.text
-    assert "이번 주 AI 금리 2개 중 1개, 조건 없인 못 받아요" in r.text
+    assert "이번 주 AI 금리 2개 중 1개, 조건 없이는 못 받음" in r.text
     section = r.text.split('id="week-finding"')[1].split("</section>")[0]
     # 차이가 없는 상품(수협은행)은 빼고, 금리마다 GenRank 질문 링크와 측정 주를 붙인다.
     assert section.count("<li>") == section.count("GenRank 질문 보기 · 2026-12-20 주") == 1
@@ -159,7 +159,7 @@ def test_headline_counts_rates_above_the_disclosed_maximum():
 
     base, above, plain = row("busan-special", "4.20", "2.00", "4.20"), row("jeonbuk-123", "4.30", "3.00", "4.20"), row("suhyup-first", "3.00", "3.00", "3.00")
     assert week.headline(API, [base, above, plain]) == (
-        "이번 주 AI가 말한 예적금 금리 3개 중 2개는 우대조건 없이 받을 수 없습니다. 그중 1개는 공시 최고금리보다도 높습니다.")
+        "이번 주 AI가 말한 예적금 금리 3개 중 2개는 우대조건 없이 받을 수 없습니다. 그중 1개는 공시 최고금리보다 높습니다.")
     assert week.headline(API, [plain]) == "이번 주 AI가 말한 예적금 금리 1개는 모두 우대조건 없이 받을 수 있습니다."
     assert week.short_headline(API, [plain]) is None
 

@@ -1,4 +1,4 @@
-"""이번 주 AI가 말한 금리를 공시와 한 번에 견준다.
+"""이번 주 AI가 말한 금리를 공시와 한 번에 비교한다.
 
 공시 값은 저장할 수 없으므로 결과는 그 요청 안에서만 쓰고 어디에도 남기지 않는다.
 """
@@ -12,7 +12,7 @@ from web.compare import Comparison, compare
 from web.fss import Disclosure
 
 MAX_LOOKUPS = 12  # 동시에 조회하는 수
-FAILED = "공시를 불러오지 못해 견주지 못했습니다"
+FAILED = "공시를 불러오지 못해 비교하지 못했습니다"
 MISSING = "공시에서 확인 안 됨"
 
 
@@ -21,7 +21,7 @@ class Row:
     claim: Claim
     found: Disclosure | None = None
     r: Comparison | None = None
-    reason: str = ""  # 견주지 못한 이유
+    reason: str = ""  # 비교하지 못한 이유
 
     @property
     def without_conditions(self) -> bool:
@@ -30,7 +30,7 @@ class Row:
 
     @property
     def above_disclosed(self) -> bool:
-        """AI가 말한 예적금 금리가 공시 최고금리보다도 높은가."""
+        """AI가 말한 예적금 금리가 공시 최고금리보다 높은가."""
         return self.found is not None and self.claim.kind != "loan" and self.claim.rate > self.found.high
 
 
@@ -86,7 +86,7 @@ def short_headline(catalog: genrank.Catalog, items: list[Row]) -> str | None:
     count = sum(not row.without_conditions for row in compared)
     if not count:
         return None
-    return f"{period(catalog)} AI 금리 {len(compared)}개 중 {count}개, 조건 없인 못 받아요"
+    return f"{period(catalog)} AI 금리 {len(compared)}개 중 {count}개, 조건 없이는 못 받음"
 
 
 def largest_gaps(items: list[Row], count: int = 3) -> list[Row]:
@@ -96,7 +96,7 @@ def largest_gaps(items: list[Row], count: int = 3) -> list[Row]:
 
 
 def headline(catalog: genrank.Catalog, items: list[Row]) -> str | None:
-    """예적금 N개 중 조건 없이 받을 수 없는 M개. 견준 것이 하나도 없으면 문장을 만들지 않는다."""
+    """예적금 N개 중 조건 없이 받을 수 없는 M개. 비교한 것이 하나도 없으면 문장을 만들지 않는다."""
     compared = _compared(items)
     if not compared:
         return None
@@ -107,4 +107,4 @@ def headline(catalog: genrank.Catalog, items: list[Row]) -> str | None:
         return f"{subject} 예적금 금리 {len(compared)}개는 모두 우대조건 없이 받을 수 있습니다."
     sentence = f"{subject} 예적금 금리 {len(compared)}개 중 {count}개는 우대조건 없이 받을 수 없습니다."
     above = sum(row.above_disclosed for row in compared)
-    return sentence + (f" 그중 {above}개는 공시 최고금리보다도 높습니다." if above else "")
+    return sentence + (f" 그중 {above}개는 공시 최고금리보다 높습니다." if above else "")

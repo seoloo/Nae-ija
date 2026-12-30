@@ -8,7 +8,7 @@
 .answer-text b { color: var(--ink); font-size: 1.12em; font-weight: 700; white-space: nowrap; }
 [data-state=flipped] .answer-text b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .contracts { position: relative; display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); column-gap: var(--gutter); margin-top: 16px; isolation: isolate; }
-.sheet { grid-row: 1 / span 3; position: relative; min-width: 0; background: var(--field); border: 1px solid #b9ad92; border-radius: 2px; box-shadow: 0 4px 0 -1px #ded5c1, 0 7px 10px #4a3d2218; z-index: -1; }
+.sheet { grid-row: 1 / span 4; position: relative; min-width: 0; background: var(--field); border: 1px solid #b9ad92; border-radius: 2px; box-shadow: 0 4px 0 -1px #ded5c1, 0 7px 10px #4a3d2218; z-index: -1; }
 [data-state=unchecked] .sheet { grid-row: 1 / span 2; }
 .sheet::before { content: ""; position: absolute; inset: 7px; border: 1px solid #dfd7c4; pointer-events: none; }
 .sheet::after { content: ""; position: absolute; top: -1px; right: -1px; width: 20px; height: 20px; border-left: 1px solid #c6baa1; border-bottom: 1px solid #c6baa1; background: #e5dcc8; clip-path: polygon(0 0,100% 100%,0 100%); }
@@ -53,12 +53,52 @@
 .rent-page .turning-point { margin-top: 18px; padding: 20px 24px; border: 1px solid #c1c6b6; border-radius: 14px; background: var(--soft-green); }
 .rent-page .even-line { margin-top: 4px; font-size: 17px; line-height: 1.5; }
 .even-line strong { font-size: 25px; color: var(--green); letter-spacing: -.03em; }
-.term-visual { display: grid; grid-template-columns: minmax(0,.9fr) minmax(0,1.1fr); align-items: center; gap: 16px; border-top: 1px solid #bdc8b5; padding-top: 14px; margin-top: 14px; }
-.rent-page .term-label,.rent-page .term-count { color: var(--muted); font-size: 13px; }
-.rent-page .term-line { margin-block: 3px; font-size: 16px; color: var(--ink); }
-.term-line strong { display: inline-block; font-size: clamp(27px,3.6vw,43px); line-height: 1.15; letter-spacing: -.06em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.term-line .loss { color: var(--loss); }
+/* 2년 살기 — 계약서 아래에서 도장을 누르는 동안 달이 넘어가고 지폐가 빠져나간다. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.contract-row .row-label a { text-decoration-color: #9d9478; }
+.row-label small { font-size: .92em; white-space: nowrap; margin-left: 3px; }
+.contract-row .row-label a::after { content: ""; position: absolute; inset: -9px -6px; }
+.sign-row { grid-row: 4; grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); column-gap: var(--gutter); padding-bottom: 18px; }
+.sign { min-width: 0; min-height: 52px; margin-inline: var(--paper-inset); padding: 6px 4px; border: 2px solid var(--loss); border-radius: 7px 5px 8px 4px; background: #fff6e7; color: var(--loss); font-size: 17px; font-weight: 700; letter-spacing: -.04em; line-height: 1.25; box-shadow: 0 3px 0 #c9a48d; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: transform .12s, box-shadow .12s, background .12s; }
+.sign:hover { background: #fdeedd; }
+.sign.is-pressed { transform: translateY(3px); box-shadow: 0 0 0 #c9a48d; background: var(--loss); color: #fffaf0; }
+[data-signed=jeonse] .sheet-jeonse,[data-signed=wolse] .sheet-wolse { border-color: var(--loss); }
+.years { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: center; gap: 4px 20px; margin-top: 14px; }
+.contract-story .year-hint { grid-column: 1 / -1; min-height: 1.5em; text-align: center; color: var(--muted); font-size: 14px; }
+.year-track { grid-column: 1 / -1; height: 12px; border-radius: 2px; background: repeating-linear-gradient(90deg,transparent 0 calc(100%/24 - 1.5px),var(--cash-paper) calc(100%/24 - 1.5px) calc(100%/24)),linear-gradient(90deg,var(--loss) calc(var(--done,0)*100%),#d3c8b0 0); }
+.year-copy { min-width: 0; min-height: 104px; }
+.rent-page .year-label { color: var(--muted); font-size: 14px; }
+.rent-page .year-line { font-size: 17px; font-weight: 700; color: var(--ink); }
+.year-line strong { display: inline-block; font-size: clamp(30px,4vw,46px); line-height: 1.15; letter-spacing: -.06em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; color: var(--ink); }
+.year-line .loss { color: var(--loss); }
+.rent-page .year-other { font-size: 16px; color: var(--ink); }
+.year-other b { font-variant-numeric: tabular-nums; }
+.year-money { min-width: 0; text-align: center; }
+.rent-page .term-count,.rent-page .year-assume { color: var(--muted); font-size: 12px; }
+.rent-page .year-assume { grid-column: 1 / -1; }
 .rent-page .term-notes { --note-max: 108px; --note-gap: 6px; }
+.term-notes .note-face { opacity: calc(1 - var(--gone,0)); }
+.scene.term-notes.is-animated .note-outline,.term-notes .note-outline { clip-path: none; opacity: var(--gone,0); }
+.rent-page .finding-short { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 14px; margin-top: 18px; }
+.finding-short a { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 12px; min-height: 44px; color: inherit; text-decoration: none; }
+.finding-short .finding-source { font-size: 13px; font-weight: 700; text-decoration: underline; }
+.asked { padding-top: 6px; }
+.cash-fan main > .asked { margin-top: 26px; }
+.cash-fan .asked h2 { font-family: var(--serif); font-size: 25px; line-height: 1.35; }
+.rent-page .asked-count { margin-top: 6px; font-size: 17px; line-height: 1.6; }
+.asked-count b { color: var(--loss); }
+.asked-list { list-style: none; margin: 12px 0 8px; padding: 0; border-top: 1px solid var(--rule); }
+.asked-list li { display: grid; grid-template-columns: 92px minmax(0,1fr) auto 52px; align-items: center; gap: 2px 14px; min-height: 48px; padding: 6px 0; border-bottom: 1px solid var(--rule); font-size: 14px; }
+.asked-week,.asked-pay { color: var(--muted); }
+.asked-pay { font-variant-numeric: tabular-nums; }
+.asked-pick { justify-self: end; padding: 5px 8px; border: 2px solid currentColor; border-radius: 4px 3px 5px 3px; font-size: 13px; font-weight: 700; line-height: 1.1; color: #31533c; transform: rotate(-4deg); }
+[data-pick=wolse] > .asked-pick { color: var(--loss); transform: rotate(3deg); }
+[data-pick=same] > .asked-pick { color: var(--muted); }
+.rent-page .links { display: flex; flex-wrap: wrap; gap: 0 18px; }
+.asked .links a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; font-size: 14px; }
+.rent-page .state-note { margin-bottom: 14px; padding: 10px 14px; border: 1px dashed var(--stamp); border-radius: 8px; font-size: 14px; }
+.rent-form .slow-note { grid-column: 1 / -1; font-size: 14px; color: var(--muted); }
+.rent-page .source-caption { display: flex; flex-wrap: wrap; gap: 0 12px; }
 .legend-rent::before { width: 0 !important; height: 14px !important; border-left: 2px dashed var(--ink); }
 .rent-page .bank-axis { margin-left: 198px; }
 .rent-page .bank-list { border-top: 1px solid var(--rule); }
@@ -106,8 +146,22 @@
   .rent-page .band-text { font-size: 12px; }
   .rent-page .even-line { font-size: 15px; }
   .rent-page .turning-point { padding: 16px; }
-  .term-visual { grid-template-columns: 1fr; gap: 6px; }
+  .sign-row { padding-bottom: 12px; }
+  .sign { min-height: 46px; font-size: 15px; }
+  .years { grid-template-columns: minmax(0,1fr); gap: 3px; margin-top: 8px; }
+  .contract-story .year-hint { font-size: 12px; }
+  .year-copy { min-height: 84px; text-align: center; }
+  .rent-page .year-label { font-size: 13px; }
+  .rent-page .year-line { font-size: 15px; }
+  .rent-page .year-other { font-size: 14px; }
   .rent-page .term-notes { --note-max: 96px; }
+  .rent-page .finding-short { margin-top: 14px; }
+  .cash-fan .asked h2 { font-size: 21px; }
+  .rent-page .asked-count { font-size: 15px; }
+  .asked-list li { grid-template-columns: 74px minmax(0,1fr) 48px; font-size: 13px; }
+  .asked-pay { grid-column: 2; grid-row: 2; }
+  .asked-pick { grid-column: 3; grid-row: 1 / span 2; }
+  .asked-week { grid-row: 1 / span 2; }
   .rent-page .bank-axis { margin-left: 0; }
   .rent-page .bank-list > li { grid-template-columns: minmax(0,1fr); gap: 2px; }
   .bank-interval { grid-column: 1; grid-row: auto; }

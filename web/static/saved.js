@@ -61,7 +61,7 @@
   const rateText = r => Number(r).toLocaleString("ko-KR", {minimumFractionDigits: 2, maximumFractionDigits: 6}) + "%";
   const weekText = w => Number(w.slice(5, 7)) + "월 " + Number(w.slice(8, 10)) + "일 주";
 
-  // 저장한 값과 지금 값을 견준 한 줄. now가 없으면 조회에 실패한 것이다.
+  // 저장한 값과 지금 값을 비교한 한 줄. now가 없으면 조회에 실패한 것이다.
   function compareText(item, now) {
     const kinds = now && now.rate_label !== item.label;
     const then = "저장할 때 " + (kinds ? item.label + " " : "") + rateText(item.rate) + " (" + weekText(item.week) + ")";
@@ -77,7 +77,7 @@
     return current + ", AI 금리 기준 1년 이자 " + won(Math.abs(change)) + (change > 0 ? " 증가" : " 감소");
   }
 
-  // 월세와 견준 답이 새 AI 금리에서 바뀌었는지. 1년 이자와 1년 월세를 견준다.
+  // 월세와 비교한 답이 새 AI 금리에서 바뀌었는지. 1년 이자와 1년 월세를 비교한다.
   function choiceText(item, now) {
     const answer = interest => interest === item.rent * 12 ? "같음" : interest < item.rent * 12 ? "전세" : "월세";
     const before = answer(item.interest), after = now && now.origin !== "manual" ? answer(now.interest) : before;
@@ -108,7 +108,7 @@
     syncButton = () => { button.textContent = saved() ? "저장한 상품 삭제" : "내 기기에 저장"; };
     button.hidden = note.hidden = false;
     button.addEventListener("click", () => {
-      let message = "저장했습니다. 새 측정이 나온 뒤 다시 오면 바뀐 금리를 첫 화면에서 보여 줍니다.";
+      let message = "저장했습니다. 새 측정 이후 첫 화면에서 금리 변화를 확인할 수 있습니다.";
       if (saved()) {
         message = remove(item) ? "삭제했습니다." : "삭제하지 못했습니다.";
       } else if (read().length >= MAX) {

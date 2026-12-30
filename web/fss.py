@@ -39,7 +39,7 @@ class Disclosure:
     conditions: str = ""
     member: str = ""
     limit: int | None = None
-    floor: Decimal | None = None  # 전세대출의 공시 최저금리. AI가 말한 최저금리와 같은 종류끼리 견줄 때 쓴다.
+    floor: Decimal | None = None  # 전세대출의 공시 최저금리. AI가 말한 최저금리와 같은 종류끼리 비교할 때 쓴다.
 
 
 def _fetch_page(claim: Claim, page: int = 1) -> dict:
@@ -176,7 +176,7 @@ def _lookup(claim: Claim, result: dict) -> Disclosure | None:
     return None
 
 
-# 붙여 넣은 답변을 견줄 때 쓰는 전체 조회. 결과는 그 요청 안에서만 쓰고 남기지 않는다.
+# 붙여 넣은 답변을 비교할 때 쓰는 전체 조회. 결과는 그 요청 안에서만 쓰고 남기지 않는다.
 SOURCES = (
     ("deposit", BANK), ("deposit", SAVINGS_BANK),
     ("savings", BANK), ("savings", SAVINGS_BANK),

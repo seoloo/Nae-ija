@@ -1,4 +1,4 @@
-// 이자는 서버가 Decimal로 계산한다. 여기서는 월세를 움직일 때 두 이자와 크기만 견준다.
+// 이자는 서버가 Decimal로 계산한다. 여기서는 월세를 움직일 때 두 이자와 크기만 비교한다.
 const data = JSON.parse(document.querySelector("#visual-data").textContent);
 const $ = selector => document.querySelector(selector);
 const NAMES = {jeonse: "전세", wolse: "월세", same: "차이 없음"};
@@ -47,7 +47,7 @@ function draw() {
   const flipped = fss !== null && ai !== fss && ai !== "same" && fss !== "same";
   if (fss !== null) {
     story.dataset.state = flipped ? "flipped" : "agreed";
-    $("#answer-title").textContent = flipped ? "답이 뒤집힙니다" : ai === fss ? "두 금리의 답이 같아요" : "뒤집히기 직전이에요";
+    $("#answer-title").textContent = flipped ? "답이 뒤집힙니다" : ai === fss ? "두 금리의 답이 같습니다" : "한쪽은 전세와 월세가 같습니다";
     $('[data-pick-of="fss"]').textContent = NAMES[fss];
     placeSeal($('[data-row="fss"]'), fss);
   }
@@ -56,17 +56,154 @@ function draw() {
   document.querySelectorAll("[data-rent]").forEach(node => { node.textContent = won(data.rent); });
   $("#rent-now").textContent = "월세 " + kwon(data.rent);
   $("#even-rate").textContent = rateText(evenRate());
+  drawAsked();
   const position = (data.rent - range.min) / (range.max - range.min) * 100;
   ruler.style.setProperty("--rent", Math.max(0, Math.min(100, position)) + "%");
   range.setAttribute("aria-valuetext", "월세 " + kwon(data.rent) + (fss === null ? "" : flipped ? ", 답이 뒤집힘" : ", 답이 같음"));
 }
 
+// AI 답마다 넣은 월세와 다시 비교한다.
+function drawAsked() {
+  const count = {jeonse: 0, wolse: 0, same: 0};
+  document.querySelectorAll(".asked-list li").forEach(item => {
+    const side = pick(Number(item.dataset.interest));
+    count[side]++;
+    item.dataset.pick = side;
+    item.querySelector(".asked-pick").textContent = side === "same" ? "같음" : NAMES[side];
+  });
+  const jeonse = $("#asked-jeonse"), wolse = $("#asked-wolse");
+  if (jeonse) { jeonse.textContent = count.jeonse; wolse.textContent = count.wolse; }
+}
+
+// 버튼을 누르는 동안 계약 2년이 지나간다. 금액은 서버가 달마다 계산해 둔 합계만 쓴다.
+const TERM = 24, MONTH_MS = 200, TAP_MS = 250;
+const years = $("#years"), sign = $("#sign");
+let side = null, month = 0, running = false, auto = false, pressedAt = 0, startedByPress = false, yearFrame = 0, lastTick = 0;
+let setNotes = () => {};
+const signButtons = sign ? [...sign.querySelectorAll(".sign")] : [];
+const RENT_NOTE = "월세는 대출 금리와 관계없이 같습니다";
+
+function drawYears() {
+  const now = Math.floor(month), end = now >= TERM, wolse = side === "wolse";
+  // 아직 누르지 않았으면 앞으로 낼 돈이다.
+  const paid = years.classList.contains("is-live") ? "냈습니다" : "냅니다";
+  const jeonsePaid = data.fssMonths[now], rentPaid = data.rent * now, gap = jeonsePaid - data.aiMonths[now];
+  const amount = $("#year-amount");
+  $("#year-label").textContent = (wolse ? "월세 " : "전세 ") + (end ? "2년" : now + "개월째") + (wolse ? "" : ", AI 금리로 계산한 이자보다");
+  amount.textContent = won(wolse ? rentPaid : Math.abs(gap));
+  amount.classList.toggle("loss", !wolse && gap > 0);
+  $("#year-unit").textContent = wolse ? paid : gap ? (gap > 0 ? "더 " : "덜 ") + paid : "차이";
+  const other = $("#year-other");
+  if (end) {
+    const difference = wolse ? jeonsePaid - rentPaid : rentPaid - jeonsePaid;
+    other.replaceChildren();
+    if (difference) {
+      const value = document.createElement("b");
+      value.textContent = won(Math.abs(difference));
+      other.append((wolse ? "전세" : "월세") + (paid === "냅니다" ? "라면 " : "였다면 "), value, (difference > 0 ? " 더 " : " 덜 ") + paid);
+    } else other.textContent = "전세와 월세가 같은 금액입니다";
+  } else other.textContent = wolse ? RENT_NOTE : `매달 이자 ${won(data.fss)}`;
+  $("#year-track").style.setProperty("--done", month / TERM);
+  years.dataset.end = end;
+  setNotes(wolse ? 0 : now / TERM);
+}
+function say() {
+  $("#year-status").textContent = [$("#year-label"), $("#year-amount"), $("#year-unit"), $("#year-other")].map(node => node.textContent).join(" ");
+}
+function hint(text) { $("#year-hint").textContent = text; }
+function stopYears(text) {
+  running = auto = false;
+  cancelAnimationFrame(yearFrame);
+  signButtons.forEach(button => button.classList.remove("is-pressed"));
+  hint(text);
+  say();
+}
+function tickYears(now) {
+  const before = Math.floor(month);
+  month = Math.min(TERM, month + Math.min(100, now - lastTick) / MONTH_MS);
+  lastTick = now;
+  if (Math.floor(month) !== before) {
+    drawYears();
+    if (!still.matches) navigator.vibrate?.(Math.floor(month) === TERM ? 60 : 12);
+  } else $("#year-track").style.setProperty("--done", month / TERM);
+  if (month >= TERM) { stopYears("2년이 지났습니다. 다시 누르면 처음부터 시작합니다."); return; }
+  yearFrame = requestAnimationFrame(tickYears);
+}
+function startYears(button) {
+  if (side !== button.dataset.side || month >= TERM) { side = button.dataset.side; month = 0; }
+  story.dataset.signed = side;
+  years.classList.add("is-live");
+  $("#year-track").hidden = false;
+  signButtons.forEach(other => other.classList.toggle("is-pressed", other === button));
+  drawYears();
+  running = true;
+  lastTick = performance.now();
+  cancelAnimationFrame(yearFrame);
+  yearFrame = requestAnimationFrame(tickYears);
+  hint(auto ? "다시 누르면 멈춥니다." : "떼면 멈춥니다.");
+}
+const PAUSED = "멈췄습니다. 다시 누르면 이어집니다.";
+function toggleYears(button) {
+  if (running && side === button.dataset.side) { stopYears(PAUSED); return; }
+  auto = true;
+  startYears(button);
+}
+// 월세를 바꾸면 처음 화면(2년 뒤)으로 되돌린다.
+function resetYears() {
+  if (!years) return;
+  cancelAnimationFrame(yearFrame);
+  running = auto = false;
+  side = "jeonse"; month = TERM;
+  years.classList.remove("is-live");
+  drawYears();
+  delete story.dataset.signed;
+  $("#year-track").hidden = true;
+  signButtons.forEach(button => button.classList.remove("is-pressed"));
+  hint("버튼을 누르고 있으면 한 달씩 지나고, 떼면 멈춥니다.");
+}
+signButtons.forEach(button => {
+  button.addEventListener("pointerdown", e => {
+    if (e.button) return;
+    startedByPress = !(running && side === button.dataset.side);
+    pressedAt = performance.now();
+    if (!startedByPress) return;
+    auto = false;
+    try { button.setPointerCapture(e.pointerId); } catch { /* 합성 이벤트 */ }
+    startYears(button);
+  });
+  button.addEventListener("pointerup", () => {
+    if (!startedByPress) { stopYears(PAUSED); return; }
+    if (!running) return;
+    // 짧게 누르면 끝까지 저절로 지나간다.
+    if (performance.now() - pressedAt < TAP_MS) { auto = true; hint("다시 누르면 멈춥니다."); }
+    else stopYears(PAUSED);
+  });
+  button.addEventListener("pointercancel", () => { if (running && !auto) stopYears(PAUSED); });
+  button.addEventListener("contextmenu", e => e.preventDefault());
+  // 키보드와 화면 낭독기는 누르고 있을 수 없으므로 한 번 누르면 시작하고 다시 누르면 멈춘다.
+  button.addEventListener("click", e => { if (e.detail === 0) toggleYears(button); });
+});
+document.addEventListener("visibilitychange", () => { if (document.hidden && running) stopYears(PAUSED); });
+
 // 서버가 정한 2년 차이와 묶음/나머지 지폐는 그대로 두고, /deposit과 같은
-// 물결의 좁은 이미지 조각으로 종이 표면만 움직인다.
+// 물결의 좁은 이미지 조각으로 종이 표면만 움직인다. 2년을 지나는 동안에는 더 낸 만큼 한 장씩 빠져나간다.
 function setupTermNotes() {
   const scene = $(".term-notes");
   if (!scene) return;
   const slots = [...scene.querySelectorAll(".note-slot")];
+  const gone = slots.map(() => 0), shown = slots.map(() => 0);
+  const total = Math.abs(data.fssMonths[TERM] - data.aiMonths[TERM]);
+  setNotes = done => {
+    const units = slots.map(slot => Number(slot.style.getPropertyValue("--capacity")));
+    const sum = units.reduce((a, b) => a + b, 0);
+    let before = 0;
+    units.forEach((unit, i) => {
+      const start = before / sum;
+      before += unit;
+      gone[i] = !total || !years.classList.contains("is-live") ? 0 : Math.max(0, Math.min(1, (done - start) * sum / unit));
+      slots[i].style.setProperty("--gone", gone[i]);
+    });
+  };
   const paper = slots[0]?.querySelector("img");
   if (!paper) return;
   const canvas = document.createElement("canvas");
@@ -98,9 +235,13 @@ function setupTermNotes() {
     if (still.matches || document.hidden || !visible || !paper.naturalWidth) { stop(); return; }
     if (!geometry.length) measure();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     geometry.forEach(({x,y,w,h,fullWidth}, index) => {
       if (!w || !h) return;
+      shown[index] += (gone[index] - shown[index]) * .16;
+      const away = shown[index] > .985 ? 1 : shown[index];
+      if (away === 1) return;
       const phase = Math.abs(Math.sin((index + 3) * 91.7) * 1e4) % 1 * Math.PI * 2;
       const amplitude = h * .045, strips = Math.max(2, Math.ceil(w / 4)), slice = w / strips;
       for (let j = 0; j < strips; j++) {
@@ -108,7 +249,8 @@ function setupTermNotes() {
         const envelope = .35 + .65 * u, offset = amplitude * envelope * Math.sin(q);
         const slope = amplitude * (.65 * Math.sin(q) + envelope * 7.2 * Math.cos(q)) / fullWidth;
         const width = Math.min(w - localX, slice + .45);
-        ctx.setTransform(density, slope * density, 0, density, (x + localX) * density, (y + offset) * density);
+        ctx.setTransform(density, slope * density, 0, density, (x + localX) * density, (y + offset - away * h * .5) * density);
+        ctx.globalAlpha = 1 - away;
         ctx.drawImage(paper, u * paper.naturalWidth, 0, width / fullWidth * paper.naturalWidth, paper.naturalHeight, 0, 0, width, h);
       }
     });
@@ -127,9 +269,10 @@ function setupTermNotes() {
   still.addEventListener("change", () => { if (still.matches) stop(); else ready(); });
 }
 setupTermNotes();
+if (sign) { sign.hidden = $("#year-hint").hidden = false; resetYears(); }
 
 range.hidden = $("#rent-range-label").hidden = false;
-range.addEventListener("input", () => { data.rent = Number(range.value); draw(); });
+range.addEventListener("input", () => { data.rent = Number(range.value); draw(); resetYears(); });
 range.addEventListener("change", () => {
   shareButton.dataset.path = data.base + data.rent;
   $("#rent").value = data.rent.toLocaleString("ko-KR");
@@ -137,12 +280,19 @@ range.addEventListener("change", () => {
 });
 
 const form = $(".input-form"), submit = form.querySelector('[type="submit"]'), submitText = submit.textContent;
+const slowNote = $("#slow-note"), slowExample = !slowNote.hidden;
+let slowTimer = 0;
 form.addEventListener("submit", e => {
   if (submit.disabled) { e.preventDefault(); return; }
   submit.disabled = true;
   submit.textContent = "공시 확인 중";
+  // 공시 응답이 늦으면 왜 기다리는지 알린다.
+  slowTimer = setTimeout(() => { slowNote.hidden = false; }, 2000);
 });
-addEventListener("pageshow", () => { submit.disabled = false; submit.textContent = submitText; });
+addEventListener("pageshow", () => {
+  clearTimeout(slowTimer);
+  submit.disabled = false; submit.textContent = submitText; slowNote.hidden = !slowExample;
+});
 form.querySelectorAll("input").forEach(field => field.addEventListener("blur", () => {
   const value = field.value.replaceAll(",", "").trim();
   if (/^\d{1,11}$/.test(value)) field.value = Number(value).toLocaleString("ko-KR");
@@ -164,8 +314,8 @@ async function copy(text, done) {
 $("#copy").addEventListener("click", () => copy(
   `${data.title} ${kwon(data.loan)}을 알아보고 있습니다. AI 답변에서 ${data.aiLabel} ${rateText(data.aiRate)}를 봤고`
   + (data.fssRate ? `, 공시 평균금리는 ${rateText(data.fssRate)}였습니다. ` : " 공시에서는 확인하지 못했습니다. ")
-  + `월세 ${kwon(data.rent)}과 비교 중이라 제 금리가 ${rateText(evenRate())}보다 낮은지가 중요합니다. `
-  + "제 소득과 신용으로 적용되는 금리와 매달 이자, 보증료, 우대조건, 대출이 나오지 않는 경우를 알려 주세요.",
+  + `월세 ${kwon(data.rent)}과 비교하고 있어 제 금리가 ${rateText(evenRate())}보다 낮은지 확인하려고 합니다. `
+  + "제 소득과 신용으로 적용되는 금리와 매달 이자, 보증료, 우대조건, 대출이 거절될 수 있는 조건을 알려 주세요.",
   "은행에 물어볼 질문을 복사했습니다."));
 
 shareButton.addEventListener("click", async () => {
@@ -197,7 +347,7 @@ $("#calendar-form").addEventListener("submit", e => {
   const stamp = new Date().toISOString().replace(/[-:]|\.\d{3}/g, "");
   const content = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Nae-ija//Contract Reminder//KO", "BEGIN:VEVENT",
     "UID:" + Date.now() + "@nae-ija.local", "DTSTAMP:" + stamp, "DTSTART;VALUE=DATE:" + dateField.value.replaceAll("-", ""),
-    "SUMMARY:집 계약일", "DESCRIPTION:도장 찍기 전에 내 전세대출 금리와 월세를 다시 견줘 보세요.",
+    "SUMMARY:집 계약일", "DESCRIPTION:계약 전에 내 전세대출 금리와 월세를 다시 비교하세요.",
     "URL:" + new URL(shareButton.dataset.path, location.origin).href,
     // 종일 일정은 0시에 시작하므로 4시간 전은 계약 전날 저녁 8시다.
     "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:내일 집을 계약합니다", "TRIGGER:-PT4H", "END:VALARM",

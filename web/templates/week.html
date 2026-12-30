@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ period }}{% if period != "이번 주" %}에서{% endif %} AI가 말한 금리 | 내 이자{% endblock %}
-{% block description %}{{ period }}{{ "에" if period == "이번 주" else "에서" }} AI가 말한 예금, 적금, 전세대출 금리를 금융감독원 공시와 견주고, 우대조건 없이 받을 수 있는지 보여 줍니다.{% endblock %}
+{% block description %}{{ period }}{{ "에" if period == "이번 주" else "에서" }} AI가 말한 예금, 적금, 전세대출 금리를 금융감독원 공시와 비교하고, 우대조건 없이 받을 수 있는지 보여 줍니다.{% endblock %}
 {% block body_class %}cash-fan week{% endblock %}
 {% block extra_head %}
 <link rel="stylesheet" href="/static/fan.css">
@@ -8,13 +8,13 @@
 {% block main %}
 <div class="fan-intro">
   <h1>{{ period }}{% if period != "이번 주" %}에서{% endif %} AI가 말한 금리</h1>
-  {% if catalog.stale %}<p>최신 답변 갱신을 확인하지 못해 갱신 전 기록을 보여 줍니다.</p>
+  {% if catalog.stale %}<p>새 AI 답변을 불러오지 못해 이전에 받은 답변의 금리를 표시합니다.</p>
   {% elif catalog.origin == "manual" %}<p>이전에 직접 확인한 기록입니다. 실시간 AI 답변이 아닙니다.</p>{% endif %}
 </div>
 
 <section aria-label="예금과 적금">
   {% if headline %}<p class="week-headline">{{ headline }}</p>
-  {% else %}<p class="notice" role="status">지금은 공시와 견준 예적금 금리가 없습니다. 잠시 뒤 다시 확인해 주세요.</p>{% endif %}
+  {% else %}<p class="notice" role="status">지금은 공시와 비교한 예적금 금리가 없습니다. 잠시 뒤 다시 확인해 주세요.</p>{% endif %}
   {% if savings %}
   <ul class="week-list">
   {% for row in savings %}{% set c = row.claim %}{% set f = row.found %}
@@ -27,12 +27,12 @@
       </div>
       {% if f %}
         <div class="week-difference savings-difference">
-          {% if row.without_conditions %}<p class="verdict">우대조건 없이 받을 수 있음</p>{% else %}<p class="verdict">우대금리 없이 가입할 때</p>{% endif %}
-          <p class="difference-amount"><span>AI와 1년 이자 차이</span><strong{% if row.r.gap_low > 0 %} class="loss"{% endif %}>{{ (row.r.gap_low | abs) | won }}{% if row.r.gap_low > 0 %} 적음{% elif row.r.gap_low < 0 %} 많음{% endif %}</strong></p>
+          {% if row.without_conditions %}<p class="verdict">우대조건 없이 받을 수 있음</p>{% else %}<p class="verdict">우대조건 없이 가입할 때</p>{% endif %}
+          <p class="difference-amount"><span>AI 금리로 계산한 1년 이자와의 차이</span><strong{% if row.r.gap_low > 0 %} class="loss"{% endif %}>{{ (row.r.gap_low | abs) | won }}{% if row.r.gap_low > 0 %} 적음{% elif row.r.gap_low < 0 %} 많음{% endif %}</strong></p>
         </div>
         <p class="small">{{ "매달 " if c.kind == "savings" }}{{ row.r.amount | kwon }} · 세후 이자 · {{ f.month[:4] }}년 {{ f.month[4:] | int }}월 공시 · 12개월 단리</p>
       {% endif %}
-      <p class="links"><a href="{{ c.source }}">GenRank 질문 보기 · {{ c.week }} 주</a><a href="/{{ c.kind }}/{{ c.slug }}/{{ default_amount[c.kind] }}">이 상품 비교 화면</a></p>
+      <p class="links"><a href="{{ c.source }}">GenRank 질문 보기 · {{ c.week }} 주</a>{% if c.brand %}<a href="{{ c.brand }}">GenRank {{ c.bank }}</a>{% endif %}<a href="/{{ c.kind }}/{{ c.slug }}/{{ default_amount[c.kind] }}">이 상품 비교 화면</a></p>
     </li>
   {% endfor %}
   </ul>
@@ -42,7 +42,7 @@
 {% if loans %}
 <section aria-labelledby="loan-heading">
   <h2 id="loan-heading">전세대출</h2>
-  <p class="small">위 개수에는 넣지 않았습니다. AI가 말한 금리와 공시 평균금리는 시점과 집계 기준이 다를 수 있습니다.</p>
+  <p class="small">전세대출은 위의 예적금 개수에 포함하지 않았습니다. AI가 말한 금리와 공시 평균금리는 시점과 집계 기준이 다를 수 있습니다.</p>
   <ul class="week-list">
   {% for row in loans %}{% set c = row.claim %}{% set f = row.found %}
     <li>
@@ -61,7 +61,7 @@
         </div>
         <p class="small">{{ f.month[:4] }}년 {{ f.month[4:] | int }}월 공시 · 상품별 평균</p>
       {% endif %}
-      <p class="links"><a href="{{ c.source }}">GenRank 질문 보기 · {{ c.week }} 주</a><a href="/{{ c.kind }}/{{ c.slug }}/{{ default_amount[c.kind] }}">이 상품 비교 화면</a></p>
+      <p class="links"><a href="{{ c.source }}">GenRank 질문 보기 · {{ c.week }} 주</a>{% if c.brand %}<a href="{{ c.brand }}">GenRank {{ c.bank }}</a>{% endif %}<a href="/{{ c.kind }}/{{ c.slug }}/{{ default_amount[c.kind] }}">이 상품 비교 화면</a></p>
     </li>
   {% endfor %}
   </ul>

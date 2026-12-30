@@ -221,9 +221,9 @@ def test_result_counts_rates_available_without_conditions():
     r = post("가람은행 반짝모아 정기예금 최고 3.0%\n누리은행 누리한아름예금 기본 2.2%")
     assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
     assert "찾은 예적금 금리 2개 중 우대조건 없이 받을 수 있는 금리는 1개입니다." in r.text
-    assert "공시 최고금리와 견줌 · 공시와 같음" in r.text
+    assert "공시 최고금리와 비교 · 공시와 같음" in r.text
     assert "우대조건 없이 가입하면 AI가 말한 이자보다 1년에" in r.text
-    assert "공시 기본금리와 견줌 · 공시와 같음" in r.text
+    assert "공시 기본금리와 비교 · 공시와 같음" in r.text
     assert '<span class="loss">84,600원</span> 적습니다' in r.text
     assert "우대조건 없이도 AI가 말한 이자를 받을 수 있습니다" in r.text
     assert "차이 없음" not in r.text
@@ -233,7 +233,7 @@ def test_result_counts_rates_available_without_conditions():
 
 def test_base_label_is_compared_with_base_rate():
     r = post("가람은행 반짝모아 정기예금 기본 3.0%", amount_deposit="1,000,000")
-    assert "공시 기본금리와 견줌 · 공시와 다름" in r.text
+    assert "공시 기본금리와 비교 · 공시와 다름" in r.text
     assert "8,460원</span> 적습니다" in r.text
 
 

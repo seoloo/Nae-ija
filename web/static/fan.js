@@ -235,7 +235,7 @@ function draw(first = false) {
   caption.textContent = !data.checked ? "AI 금리로 계산한 지폐"
     : total < data.ai ? (isLoan ? "빈 자리 · 덜 내는 이자" : "빈 자리 · 못 받는 이자")
     : total > data.ai ? (isLoan ? "추가 지폐 · 더 내는 이자" : "추가 지폐 · 더 받는 이자")
-    : "차이 없이 모두 채웠어요";
+    : "AI 금리로 계산한 이자와 같음";
   setNotes(total, first);
 }
 const options = [...document.querySelectorAll("[data-scenario]")];
@@ -342,7 +342,7 @@ if (dialog) {
     const page = new URL(document.querySelector("#share").dataset.path, location.origin).href;
     const content = ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Nae-ija//Maturity Reminder//KO","BEGIN:VEVENT",
       "UID:"+Date.now()+"@nae-ija.local","DTSTAMP:"+stamp,"DTSTART;VALUE=DATE:"+date,
-      "SUMMARY:예적금 만기일 확인","DESCRIPTION:AI에게 금리를 물었다면 가입 전에 공시와 견줘 보세요.","URL:"+page,
+      "SUMMARY:예적금 만기일 확인","DESCRIPTION:가입 전에 AI가 말한 금리를 공시와 비교하세요.","URL:"+page,
       // 종일 일정은 0시에 시작하므로 4시간 전은 만기 전날 저녁 8시다.
       "BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:내일 예적금이 만기입니다","TRIGGER:-PT4H","END:VALARM","END:VEVENT","END:VCALENDAR",""].join("\r\n");
     const url = URL.createObjectURL(new Blob([content], {type:"text/calendar;charset=utf-8"}));

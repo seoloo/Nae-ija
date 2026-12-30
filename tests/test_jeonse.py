@@ -88,9 +88,9 @@ def test_lowest_rates_are_compared_with_the_disclosed_lowest_only():
     items = week.rows(CATALOG, DEFAULT_AMOUNT, ("loan",))
     compared = jeonse.banks(items, 200_000_000, 700_000)
     assert [b.row.claim.slug for b in compared] == ["nonghyup", "0010001", "hana"]
-    # 하나은행은 평균금리라 최저금리와 견주지 않는다.
+    # 하나은행은 평균금리라 최저금리와 비교하지 않는다.
     assert [b.below_floor for b in compared] == [False, True, False]
-    assert jeonse.headline(CATALOG, compared) == "이번 주 AI가 말한 전세대출 최저금리 2개 중 1개는 은행이 공시한 최저금리보다도 낮습니다."
+    assert jeonse.headline(CATALOG, compared) == "이번 주 AI가 말한 전세대출 최저금리 2개 중 1개는 은행이 공시한 최저금리보다 낮습니다."
     assert jeonse.headline(CATALOG, compared[2:]) is None
 
 
@@ -110,11 +110,11 @@ def test_home_shows_the_flipped_answer_in_first_html(fake):
     r = client.get("/")
     assert r.status_code == 200
     for text in ('data-state="flipped"', "답이 뒤집힙니다", "608,333원", "763,333원", "700,000원", "4.20%", "3,720,000원",
-                 "은행 3곳 중 2곳에서 답이 뒤집힙니다", "이번 주 AI 최저금리 2개 중 1개, 공시 최저보다 낮아요",
+                 "은행 3곳 중 2곳에서 답이 뒤집힙니다", "이번 주 AI 최저금리 2개 중 1개, 공시 최저보다 낮음",
                  "GenRank 질문 보기", "2026-12-27 주", 'data-path="/jeonse/nonghyup/200000000/700000"'):
         assert text in r.text, text
     assert 'data-row="ai" data-pick="jeonse"' in r.text and 'data-row="fss" data-pick="wolse"' in r.text
-    section = r.text.split('id="week-finding"')[1].split("</section>")[0]
+    section = r.text.split('id="week-finding"')[1].split("<ul")[1].split("</ul>")[0]
     assert section.count("<li>") == section.count("GenRank 질문 보기 · 2026-12-27 주") == 3
     # 은행마다 한 번만 조회한다.
     assert sorted(fake) == ["0010001", "hana", "nonghyup"]
@@ -124,8 +124,8 @@ def test_bank_page_has_its_own_title_image_and_answer():
     r = client.get("/jeonse/0010001/200000000/500000")
     assert "<title>우리은행 전세대출 2억 원, 월세 50만 원과 비교 | 내 이자</title>" in r.text
     assert "/share/jeonse/0010001/200000000/500000.png?v=2026-12-27-4.00" in r.text
-    assert "두 금리의 답이 같아요" in r.text and 'data-state="agreed"' in r.text
-    assert "AI가 말한 최저금리는 공시 최저금리보다도 낮습니다." in r.text
+    assert "두 금리의 답이 같습니다" in r.text and 'data-state="agreed"' in r.text
+    assert "AI가 말한 최저금리는 공시 최저금리보다 낮습니다." in r.text
     assert 'id="week-finding"' not in r.text
 
 
@@ -136,7 +136,7 @@ def test_missing_and_failed_disclosure_show_the_ai_answer_only(monkeypatch):
     monkeypatch.setattr(fss, "lookup", down)
     for path in ("/", "/jeonse/nonghyup/200000000/700000"):
         text = client.get(path).text
-        assert "공시를 불러오지 못했습니다" in text and "다시 확인" in text and "AI 금리만 계산했어요" in text and "답이 뒤집힙니다" not in text
+        assert "공시를 불러오지 못했습니다" in text and "다시 확인" in text and "AI 금리로만 계산했습니다" in text and "답이 뒤집힙니다" not in text
 
 
 def test_form_goes_to_its_own_address_or_explains_the_error():
@@ -184,3 +184,48 @@ def test_every_bank_address_is_in_the_sitemap():
 def test_page_never_recommends():
     text = re.sub(r"추천이 아닙니다|추천하거나 중개하지 않습니다", "", client.get("/").text)
     assert "추천" not in text and "틀림" not in text and "틀렸" not in text
+
+
+# 2년 살기
+
+
+def test_two_years_add_up_month_by_month():
+    c = jeonse.choose(D("3.65"), D("4.58"), 200_000_000, 700_000)
+    ai, fss_months = jeonse.by_month(D("3.65"), 200_000_000), jeonse.by_month(D("4.58"), 200_000_000)
+    assert len(ai) == 25 and ai[0] == fss_months[0] == 0
+    assert fss_months[8] - ai[8] == 1_240_000
+    assert fss_months[24] - ai[24] == c.term_gap == 3_720_000
+    assert c.rent_gap == 18_320_000 - 16_800_000 == 1_520_000
+    assert jeonse.choose(D("3.65"), None, 200_000_000, 700_000).rent_gap is None
+
+
+def test_two_years_are_in_the_first_html_with_the_assumption():
+    text = client.get("/").text
+    section = text.split('id="years"')[1].split('class="rent-ruler"')[0]
+    for part in ("3,720,000원", "월세라면 <b>1,520,000원</b> 덜 냅니다", "공시 평균금리 4.58%가 2년 동안 유지된다고 가정"):
+        assert part in section, part
+    # 버튼은 스크립트가 있을 때만 보인다.
+    assert 'id="sign" hidden' in text
+
+
+def test_rates_link_to_the_question_and_the_bank_page():
+    text = client.get("/").text
+    assert text.count(NONGHYUP.brand) >= 3 and "/ko-kr/e/nh%EB%86%8D%ED%98%91%EC%9D%80%ED%96%89" in NONGHYUP.brand
+    label = text.split('class="row-label"')[1].split("</p>")[0]
+    assert NONGHYUP.source in label
+    assert replace(NONGHYUP, bank="없는은행").brand == ""
+
+
+@pytest.mark.parametrize("name,words", [
+    ("empty", "공시에서 확인 안 됨"), ("error", "공시를 불러오지 못했습니다"),
+    ("slow", "공시 응답이 늦어지고 있습니다"), ("old", "새 AI 답변을 받지 못해"),
+])
+def test_state_examples_use_the_real_messages(name, words):
+    text = client.get(f"/state/{name}").text
+    assert words in text and "예시입니다" in text
+    assert 'rel="canonical" href="https://nae-ija.vercel.app/jeonse/nonghyup/200000000/700000"' in text
+    assert "/state/" not in client.get("/sitemap.xml").text
+
+
+def test_unknown_state_goes_home():
+    assert client.get("/state/none", follow_redirects=False).headers["location"] == "/"
