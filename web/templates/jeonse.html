@@ -5,6 +5,14 @@
 {% set ai_label = "AI가 말한 " ~ label %}
 {% macro left(value, ends) %}{{ ((value - ends[0]) / (ends[1] - ends[0]) * 100) | round(2) }}%{% endmacro %}
 {% macro brand(c, text) %}{% if c.brand %}<a href="{{ c.brand }}">{{ text }}</a>{% else %}{{ text }}{% endif %}{% endmacro %}
+{% macro sign(side, words) %}<button type="button" class="sign" data-side="{{ side }}" aria-describedby="year-hint">
+        <span class="sign-text">{% for word in words %}<span>{{ word }}</span>{% if not loop.last %} {% endif %}{% endfor %}</span>
+        <span class="sign-place" aria-hidden="true">
+          <span class="sign-spot">인</span>
+          <span class="sign-ink"><b></b><small></small></span>
+          <svg class="stamp" viewBox="0 0 24 44"><path class="stamp-shade" d="M15 4c5 0 8 3.4 8 8.2 0 3.6-2.2 5.6-2.2 9.3V32h1.7v12.5c-4 1.3-11 1.3-15 0z" fill="#3a2a1a" opacity=".18"/><path d="M12 1c5 0 8 3.4 8 8.2 0 3.6-2.2 5.6-2.2 9.3V30H6.2V18.5C6.2 14.8 4 12.8 4 9.2 4 4.4 7 1 12 1z" fill="#9a6435"/><path d="M9 4.5c-1.7.9-2.5 2.6-2.3 5 .3 3 2 5 2 9V30H11V18c0-4-1.9-6-2.2-8.8-.2-1.9.2-3.5 1.2-4.9z" fill="#c08a55"/><path d="M4.5 29h15v9h-15z" fill="#7a4a24"/><path d="M4.5 38h15v3.5c-4 1.3-11 1.3-15 0z" fill="#b92d1c"/></svg>
+        </span>
+      </button>{% endmacro %}
 {% block title %}{% if home %}전세일까 월세일까, AI가 말한 금리로 정해도 될까? | 내 이자{% else %}{{ claim.bank }} 전세대출 {{ c.loan | kwon }}, 월세 {{ c.rent | kwon }}과 비교 | 내 이자{% endif %}{% endblock %}
 {% block description %}{% if home %}AI가 말한 전세대출 금리와 금융감독원 공시 금리로 매달 이자를 계산해 월세와 비교하고, 두 금리의 답이 달라지는 월세 구간을 표시합니다.{% else %}AI가 말한 {{ claim.title }} {{ label }} {{ claim.rate | rate }}와 금융감독원 공시 금리로 {{ c.loan | kwon }}의 매달 이자를 계산해 월세 {{ c.rent | kwon }}과 비교합니다.{% endif %}{% endblock %}
 {% block image_alt %}{{ claim.title }} {{ c.loan | kwon }}, AI가 말한 금리로 매달 내는 이자 {{ c.ai | won }} | 내 이자{% endblock %}
@@ -55,7 +63,8 @@
     {% endif %}
   </div>
 
-  <div class="contracts">
+  {% set largest = [c.ai, c.fss or 0, axis[1]] | max %}
+  <div class="contracts"{% if largest >= 10000000 %} data-digits="{{ "9" if largest >= 100000000 else "8" }}"{% endif %}>
     <div class="sheet sheet-jeonse" aria-hidden="true"></div>
     <div class="sheet sheet-wolse" aria-hidden="true"></div>
     <div class="contract-head">
@@ -78,8 +87,8 @@
     {% endif %}
     {% if found %}
     <div class="sign-row" id="sign" hidden>
-      <button type="button" class="sign" data-side="jeonse" aria-describedby="year-hint">전세 2년 이자 보기</button>
-      <button type="button" class="sign" data-side="wolse" aria-describedby="year-hint">월세 2년 합계 보기</button>
+      {{ sign("jeonse", ["전세 2년", "이자 보기"]) }}
+      {{ sign("wolse", ["월세 2년", "합계 보기"]) }}
     </div>
     {% endif %}
   </div>
@@ -92,7 +101,9 @@
   {% set columns = count if count <= 4 else (count + 1) // 2 %}
   <div class="years" id="years">
     <p class="year-hint" id="year-hint" hidden>버튼을 누르고 있으면 한 달씩 지나고, 떼면 멈춥니다.</p>
-    <div class="year-track" id="year-track" aria-hidden="true" hidden><span></span></div>
+    <div class="year-track" id="year-track" aria-hidden="true" hidden>
+      {% for year in (1, 2) %}<span class="year-months">{% for month in range(12) %}<i></i>{% endfor %}</span><b class="year-mark">{{ year }}년</b>{% endfor %}
+    </div>
     <div class="year-copy">
       <p class="year-label" id="year-label">전세 2년, AI 금리로 계산한 이자보다</p>
       <p class="year-line"><strong id="year-amount"{% if c.term_gap > 0 %} class="loss"{% endif %}>{{ difference | won }}</strong> <span id="year-unit">{{ "더 냅니다" if c.term_gap > 0 else "덜 냅니다" if c.term_gap else "차이" }}</span></p>
@@ -151,13 +162,17 @@
 {% set wolse_count = asked | selectattr("pick", "equalto", "wolse") | list | length %}
 <section class="asked" id="asked" aria-labelledby="asked-heading">
   <h2 id="asked-heading">{{ asked_weeks }}주간 AI 답변별 비교</h2>
-  <p class="asked-count">{{ claim.bank }} 전세대출 금리가 나온 AI 답변은 {{ asked | length }}개입니다. 월세 <span data-rent>{{ c.rent | won }}</span>과 비교하면 <b>전세가 덜 드는 답변이 <span id="asked-jeonse">{{ jeonse_count }}</span>개, 월세가 덜 드는 답변이 <span id="asked-wolse">{{ wolse_count }}</span>개</b>입니다.</p>
+  <p class="asked-count">{{ claim.bank }} 전세대출 금리가 나온 AI 답변은 {{ asked | length }}개입니다. 월세 <span data-rent>{{ c.rent | won }}</span>과 비교한 결과입니다.</p>
+  <div class="asked-sides">
+    <p class="asked-side" data-side="jeonse">전세가 덜 드는 답변 <strong><span id="asked-jeonse">{{ jeonse_count }}</span>개</strong></p>
+    <p class="asked-side" data-side="wolse">월세가 덜 드는 답변 <strong><span id="asked-wolse">{{ wolse_count }}</span>개</strong></p>
+  </div>
   <ol class="asked-list">
   {% for item in asked %}
     <li data-interest="{{ item.interest }}" data-pick="{{ item.pick }}">
-      <span class="asked-week">{{ item.said.week[5:7] | int }}월 {{ item.said.week[8:] | int }}일 주</span>
-      <span class="asked-rate">{{ item.said.model }} <span class="when">{{ item.said.label }} <strong>{{ item.said.rate | rate }}</strong></span></span>
+      <span class="asked-rate"><strong>{{ item.said.rate | rate }}</strong> {{ item.said.label }}</span>
       <span class="asked-pay">매달 {{ item.interest | won }}</span>
+      <span class="asked-week">{{ item.said.model }}, <span class="when">{{ item.said.week[5:7] | int }}월 {{ item.said.week[8:] | int }}일 주</span></span>
       <span class="asked-pick">{{ names.get(item.pick, "같음") }}</span>
     </li>
   {% endfor %}

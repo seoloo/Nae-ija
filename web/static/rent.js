@@ -80,6 +80,7 @@ const TERM = 24, MONTH_MS = 200, TAP_MS = 250;
 const years = $("#years"), sign = $("#sign");
 let side = null, month = 0, running = false, auto = false, pressedAt = 0, startedByPress = false, yearFrame = 0, lastTick = 0;
 let setNotes = () => {};
+const monthMarks = years ? [...years.querySelectorAll(".year-months i")] : [];
 const signButtons = sign ? [...sign.querySelectorAll(".sign")] : [];
 const RENT_NOTE = "월세는 대출 금리와 관계없이 같습니다";
 
@@ -103,7 +104,14 @@ function drawYears() {
       other.append((wolse ? "전세" : "월세") + (paid === "냅니다" ? "라면 " : "였다면 "), value, (difference > 0 ? " 더 " : " 덜 ") + paid);
     } else other.textContent = "전세와 월세가 같은 금액입니다";
   } else other.textContent = wolse ? RENT_NOTE : `매달 이자 ${won(data.fss)}`;
-  $("#year-track").style.setProperty("--done", month / TERM);
+  const live = years.classList.contains("is-live");
+  monthMarks.forEach((mark, i) => mark.classList.toggle("is-past", live && i < now));
+  years.querySelectorAll(".year-mark").forEach((mark, i) => mark.classList.toggle("is-past", live && now >= (i + 1) * 12));
+  // 도장을 떼면 지나간 기간이 인주 자국으로 남는다.
+  signButtons.filter(button => button.dataset.side === side).forEach(button => {
+    button.querySelector(".sign-ink b").textContent = end ? "2년" : now;
+    button.querySelector(".sign-ink small").textContent = end ? "" : "개월";
+  });
   years.dataset.end = end;
   setNotes(wolse ? 0 : now / TERM);
 }
@@ -125,7 +133,7 @@ function tickYears(now) {
   if (Math.floor(month) !== before) {
     drawYears();
     if (!still.matches) navigator.vibrate?.(Math.floor(month) === TERM ? 60 : 12);
-  } else $("#year-track").style.setProperty("--done", month / TERM);
+  }
   if (month >= TERM) { stopYears("2년이 지났습니다. 다시 누르면 처음부터 시작합니다."); return; }
   yearFrame = requestAnimationFrame(tickYears);
 }
@@ -133,7 +141,7 @@ function startYears(button) {
   if (side !== button.dataset.side || month >= TERM) { side = button.dataset.side; month = 0; }
   story.dataset.signed = side;
   years.classList.add("is-live");
-  $("#year-track").hidden = false;
+  sign.classList.remove("is-inviting");
   signButtons.forEach(other => other.classList.toggle("is-pressed", other === button));
   drawYears();
   running = true;
@@ -157,7 +165,6 @@ function resetYears() {
   years.classList.remove("is-live");
   drawYears();
   delete story.dataset.signed;
-  $("#year-track").hidden = true;
   signButtons.forEach(button => button.classList.remove("is-pressed"));
   hint("버튼을 누르고 있으면 한 달씩 지나고, 떼면 멈춥니다.");
 }
@@ -186,7 +193,7 @@ signButtons.forEach(button => {
 document.addEventListener("visibilitychange", () => { if (document.hidden && running) stopYears(PAUSED); });
 
 // 서버가 정한 2년 차이와 묶음/나머지 지폐는 그대로 두고, /deposit과 같은
-// 물결의 좁은 이미지 조각으로 종이 표면만 움직인다. 2년을 지나는 동안에는 더 낸 만큼 한 장씩 빠져나간다.
+// 물결의 좁은 이미지 조각으로 종이 표면만 움직인다. 2년을 지나는 동안에는 더 낸 만큼 끝 장부터 카드 오른쪽 밖으로 빠져나간다.
 function setupTermNotes() {
   const scene = $(".term-notes");
   if (!scene) return;
@@ -197,7 +204,8 @@ function setupTermNotes() {
     const units = slots.map(slot => Number(slot.style.getPropertyValue("--capacity")));
     const sum = units.reduce((a, b) => a + b, 0);
     let before = 0;
-    units.forEach((unit, i) => {
+    // 오른쪽 끝 장부터 빼야 남은 지폐 위를 지나지 않는다.
+    units.map((unit, i) => [unit, i]).reverse().forEach(([unit, i]) => {
       const start = before / sum;
       before += unit;
       gone[i] = !total || !years.classList.contains("is-live") ? 0 : Math.max(0, Math.min(1, (done - start) * sum / unit));
@@ -212,7 +220,7 @@ function setupTermNotes() {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   scene.append(canvas);
-  let geometry = [], density = 1, visible = false, raf = 0;
+  let geometry = [], density = 1, visible = false, raf = 0, edge = 0;
   function stop() {
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
@@ -222,7 +230,10 @@ function setupTermNotes() {
     const bounds = scene.getBoundingClientRect();
     if (!bounds.width || !bounds.height) return;
     density = Math.min(2, devicePixelRatio || 1);
-    canvas.width = Math.ceil(bounds.width * density);
+    // 지폐가 카드 끝에서 잘려 나가도록 캔버스를 카드 오른쪽 끝까지 넓힌다.
+    edge = story.getBoundingClientRect().right - bounds.left;
+    canvas.style.width = edge + "px";
+    canvas.width = Math.ceil(edge * density);
     canvas.height = Math.ceil(bounds.height * density);
     geometry = slots.map(slot => {
       const rect = slot.getBoundingClientRect();
@@ -242,15 +253,16 @@ function setupTermNotes() {
       shown[index] += (gone[index] - shown[index]) * .16;
       const away = shown[index] > .985 ? 1 : shown[index];
       if (away === 1) return;
+      // 처음에는 천천히 빠지다가 끝에서 빨라진다. 빠지는 동안 종이가 더 크게 흔들린다.
+      const slide = away ** 1.7 * (edge - x), pull = Math.min(1, Math.abs(gone[index] - shown[index]) * 4);
       const phase = Math.abs(Math.sin((index + 3) * 91.7) * 1e4) % 1 * Math.PI * 2;
-      const amplitude = h * .045, strips = Math.max(2, Math.ceil(w / 4)), slice = w / strips;
+      const amplitude = h * (.045 + .05 * pull), strips = Math.max(2, Math.ceil(w / 4)), slice = w / strips;
       for (let j = 0; j < strips; j++) {
         const localX = j * slice, u = localX / fullWidth, q = u * 7.2 - now / 1000 * Math.PI + phase;
         const envelope = .35 + .65 * u, offset = amplitude * envelope * Math.sin(q);
         const slope = amplitude * (.65 * Math.sin(q) + envelope * 7.2 * Math.cos(q)) / fullWidth;
         const width = Math.min(w - localX, slice + .45);
-        ctx.setTransform(density, slope * density, 0, density, (x + localX) * density, (y + offset - away * h * .5) * density);
-        ctx.globalAlpha = 1 - away;
+        ctx.setTransform(density, slope * density, 0, density, (x + slide + localX) * density, (y + offset) * density);
         ctx.drawImage(paper, u * paper.naturalWidth, 0, width / fullWidth * paper.naturalWidth, paper.naturalHeight, 0, 0, width, h);
       }
     });
@@ -269,7 +281,13 @@ function setupTermNotes() {
   still.addEventListener("change", () => { if (still.matches) stop(); else ready(); });
 }
 setupTermNotes();
-if (sign) { sign.hidden = $("#year-hint").hidden = false; resetYears(); }
+if (sign) {
+  sign.hidden = $("#year-hint").hidden = $("#year-track").hidden = false;
+  resetYears();
+  // 처음 한 번만 도장을 자리에 갖다 대 누르는 곳을 알린다.
+  sign.classList.add("is-inviting");
+  sign.addEventListener("animationend", () => sign.classList.remove("is-inviting"));
+}
 
 range.hidden = $("#rent-range-label").hidden = false;
 range.addEventListener("input", () => { data.rent = Number(range.value); draw(); resetYears(); });
