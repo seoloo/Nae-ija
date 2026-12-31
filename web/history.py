@@ -87,3 +87,50 @@ def asked(claim: Claim, catalog: genrank.Catalog, loan: int, rent: int) -> tuple
         interest = loan_interest(loan, said.rate, 1)
         rows.append(Asked(said, interest, jeonse.pick(interest, rent)))
     return tuple(rows)
+
+
+@dataclass(frozen=True)
+class Tally:
+    """답을 하나씩 센 결과. 답이 몇 개뿐이라 확률이나 비율로 바꾸지 않는다."""
+    total: int
+    jeonse: int
+    wolse: int
+    same: int
+
+    @property
+    def title(self) -> str:
+        if self.same == self.total:
+            return "전세와 월세가 같습니다"
+        if self.total in (self.jeonse, self.wolse):
+            return f"AI 답이 모두 {'전세' if self.jeonse else '월세'}입니다"
+        return "AI 답이 반반입니다" if self.jeonse == self.wolse and self.jeonse else "AI 답이 갈립니다"
+
+    @property
+    def split(self) -> int:
+        """적은 쪽의 수. 클수록 고르게 갈린다."""
+        return min(self.jeonse, self.wolse)
+
+
+def tally(rows: tuple[Asked, ...]) -> Tally:
+    picks = [row.pick for row in rows]
+    return Tally(len(rows), picks.count(jeonse.JEONSE), picks.count(jeonse.WOLSE), picks.count(jeonse.SAME))
+
+
+def spread(rows: tuple[Asked, ...]) -> str:
+    """답에 나온 금리의 폭. 월세와 관계없다."""
+    rates = [row.said.rate for row in rows]
+    if not rows or min(rates) == max(rates):
+        return ""
+    labels = {row.said.label for row in rows}
+    kind = f"모두 {next(iter(labels))}를 말했지만" if len(labels) == 1 else "최저금리와 평균금리가 섞여 있고,"
+    return f"{kind} 금리가 {min(rates):.2f}%부터 {max(rates):.2f}%까지 다릅니다."
+
+
+def reason(rows: tuple[Asked, ...]) -> str:
+    """답이 갈린 이유 중 답변에서 확인되는 것만 쓴다. rent.js의 reason()과 같은 문장이다."""
+    sides = {side: {row.said.label for row in rows if row.pick == side} for side in (jeonse.JEONSE, jeonse.WOLSE)}
+    if all(row.pick != jeonse.SAME for row in rows) and all(len(labels) == 1 for labels in sides.values()):
+        (first,), (second,) = sides.values()
+        if first != second:
+            return f"전세가 나온 답은 모두 {first}, 월세가 나온 답은 모두 {second}를 말했습니다."
+    return spread(rows)

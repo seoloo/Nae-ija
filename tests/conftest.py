@@ -2,12 +2,13 @@
 
 import pytest
 
-from web import discover, genrank
+from web import discover, genrank, history
 
 
 @pytest.fixture(autouse=True)
 def isolated_catalog(monkeypatch, tmp_path):
     monkeypatch.setattr(discover, "FILE", tmp_path / "catalog.json")
+    monkeypatch.setattr(history, "FILE", tmp_path / "loan_history.json")
     monkeypatch.setattr(genrank, "_cached", None)
     monkeypatch.setattr(genrank, "_next_check", 0.0)
     monkeypatch.setattr(genrank, "_job", None)

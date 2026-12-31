@@ -201,8 +201,8 @@ def test_two_years_add_up_month_by_month():
 
 def test_two_years_are_in_the_first_html_with_the_assumption():
     text = client.get("/").text
-    section = text.split('id="years"')[1].split('class="rent-ruler"')[0]
-    for part in ("3,720,000원", "월세라면 <b>1,520,000원</b> 덜 냅니다", "공시 평균금리 4.58%가 2년 동안 유지된다고 가정"):
+    section = text.split('id="years"')[1].split("</section>")[0]
+    for part in ("3,720,000원", "월세라면 <b>1,520,000원</b> 덜 냅니다", "공시 평균금리 4.58%가 2년 동안 유지된다고 가정", "AI 금리는 2026-12-27 주 최저금리 3.65%"):
         assert part in section, part
     # 버튼은 스크립트가 있을 때만 보인다.
     assert 'id="sign" hidden' in text

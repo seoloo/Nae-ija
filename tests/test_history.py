@@ -1,3 +1,4 @@
+import json
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal as D
@@ -36,6 +37,69 @@ def test_each_answer_is_counted_against_my_rent():
     text = client.get("/").text
     assert "금리가 나온 AI 답변은 3개" in text and '<span id="asked-jeonse">2</span>' in text and '<span id="asked-wolse">1</span>' in text
     assert "1월 4일 월요일" in text and "섞여 있어" in text
+
+
+def test_coins_are_the_answers_in_the_first_html():
+    pipe.write(SAID, history.FILE)
+    text = client.get("/").text
+    row = text.split('id="coin-row"')[1].split('data-row="fss"')[0]
+    for part in ('data-pick="jeonse"', "최저금리 <strong>3.65%</strong>", "가, 12월 27일 주", "608,333원", NONGHYUP.source):
+        assert part in row, part
+    piles = [part.split("</p>")[0].count("<i>") for part in row.split('class="coin-pile"')[1:]]
+    assert piles == [2, 1]
+    assert "AI 답이 갈립니다" in text and 'data-row="ai"' not in text and "답이 뒤집힙니다" not in text.split('id="story"')[1].split("</section>")[0]
+    assert "AI 답이 갈리는 월세 <strong>608,333원 ~ 798,333원</strong>" in text
+    # 던지는 버튼은 스크립트가 있을 때만 보인다.
+    assert 'id="toss" hidden' in text and 'id="my-form" hidden' in text
+    data = json.loads(text.split('id="visual-data">')[1].split("</script>")[0])
+    assert [(c["interest"], c["rate"], c["week"]) for c in data["coins"]] == [
+        (608_333, "3.65", "2026-12-27"), (608_333, "3.65", "2026-12-20"), (798_333, "4.79", "2026-12-20")]
+
+
+@pytest.mark.parametrize("rent,title,counts", [
+    (700_000, "AI 답이 갈립니다", (2, 1, 0)), (800_000, "AI 답이 모두 전세입니다", (3, 0, 0)),
+    (600_000, "AI 답이 모두 월세입니다", (0, 3, 0)), (608_333, "AI 답이 갈립니다", (0, 1, 2)), (798_333, "AI 답이 갈립니다", (2, 0, 1))])
+def test_tally_counts_answers(rent, title, counts):
+    pipe.write(SAID, history.FILE)
+    tally = history.tally(history.asked(NONGHYUP, CATALOG, 200_000_000, rent))
+    assert (tally.title, (tally.jeonse, tally.wolse, tally.same)) == (title, counts)
+
+
+def test_all_same_is_not_called_split():
+    pipe.write([SAID[0], SAID[2]], history.FILE)
+    rows = history.asked(NONGHYUP, CATALOG, 200_000_000, 608_333)
+    assert history.tally(rows).title == "전세와 월세가 같습니다" and history.reason(rows) == ""
+
+
+def test_even_answers_are_called_half():
+    pipe.write(SAID[:2], history.FILE)
+    assert history.tally(history.asked(NONGHYUP, CATALOG, 200_000_000, 700_000)).title == "AI 답이 반반입니다"
+
+
+def test_reason_says_only_what_the_answers_show():
+    def reason(said, rent=700_000):
+        pipe.write(said, history.FILE)
+        return history.reason(history.asked(NONGHYUP, CATALOG, 200_000_000, rent))
+    assert reason(SAID) == "전세가 나온 답은 모두 최저금리, 월세가 나온 답은 모두 평균금리를 말했습니다."
+    mixed = "최저금리와 평균금리가 섞여 있고, 금리가 3.65%부터 4.79%까지 다릅니다."
+    assert reason(SAID, 900_000) == reason(SAID, 608_333) == mixed
+    average = [replace(SAID[0], label="평균금리", rate=D("4.10")), SAID[1]]
+    assert reason(average) == "모두 평균금리를 말했지만 금리가 4.10%부터 4.79%까지 다릅니다."
+    assert reason([SAID[0], SAID[2]]) == ""
+
+
+def test_home_starts_with_the_bank_whose_answers_split_most_evenly(monkeypatch):
+    hana = replace(BY_KEY["loan", "hana"], origin="api", week="2026-12-27")
+    monkeypatch.setattr(genrank, "get_catalog", lambda: genrank.Catalog((NONGHYUP, hana), "2026-12-27", "api"))
+    said = [replace(SAID[0], company=hana.company, model=m, rate=D(r)) for m, r in (("가", "3.00"), ("나", "3.10"), ("다", "6.00"), ("라", "6.10"))]
+    pipe.write(SAID + said, history.FILE)
+    assert 'data-path="/jeonse/hana/' in client.get("/").text
+
+    def down(claim):
+        raise fss.Unavailable("test")
+    monkeypatch.setattr(fss, "lookup", down)
+    text = client.get("/").text
+    assert 'data-path="/jeonse/hana/' in text and "공시를 불러오지 못했습니다" in text and "AI 답이 반반입니다" in text
 
 
 def test_mixed_rate_note_only_when_kinds_differ():

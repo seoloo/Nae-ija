@@ -2,7 +2,8 @@
 const data = JSON.parse(document.querySelector("#visual-data").textContent);
 const $ = selector => document.querySelector(selector);
 const NAMES = {jeonse: "전세", wolse: "월세", same: "차이 없음"};
-const story = $("#story"), ruler = $("#ruler"), range = $("#rent-range"), feedback = $("#feedback"), shareButton = $("#share");
+const coins = data.coins;
+const story = $("#story"), term = $("#term"), ruler = $("#ruler"), range = $("#rent-range"), feedback = $("#feedback"), shareButton = $("#share");
 const won = n => n.toLocaleString("ko-KR") + "원";
 const rateText = n => Number(n).toLocaleString("ko-KR", {minimumFractionDigits: 2, maximumFractionDigits: 6}) + "%";
 const kwon = n => n < 10000 || n % 10000 ? won(n) : koreanUnits(n / 10000);
@@ -44,23 +45,211 @@ still.addEventListener("change", () => {
 
 function draw() {
   const ai = pick(data.ai), fss = data.fss === null ? null : pick(data.fss);
-  const flipped = fss !== null && ai !== fss && ai !== "same" && fss !== "same";
-  if (fss !== null) {
-    story.dataset.state = flipped ? "flipped" : "agreed";
-    $("#answer-title").textContent = flipped ? "답이 뒤집힙니다" : ai === fss ? "두 금리의 답이 같습니다" : "한쪽은 전세와 월세가 같습니다";
-    $('[data-pick-of="fss"]').textContent = NAMES[fss];
-    placeSeal($('[data-row="fss"]'), fss);
+  let split = false;
+  if (fss !== null) placeSeal($('[data-row="fss"]'), fss);
+  if (coins.length) {
+    split = drawCoins();
+  } else {
+    split = fss !== null && ai !== fss && ai !== "same" && fss !== "same";
+    if (fss !== null) {
+      story.dataset.state = split ? "flipped" : "agreed";
+      $("#answer-title").textContent = split ? "답이 뒤집힙니다" : ai === fss ? "두 금리의 답이 같습니다" : "한쪽은 전세와 월세가 같습니다";
+      $('[data-pick-of="fss"]').textContent = NAMES[fss];
+    }
+    $('[data-pick-of="ai"]').textContent = NAMES[ai];
+    placeSeal($('[data-row="ai"]'), ai);
   }
-  $('[data-pick-of="ai"]').textContent = NAMES[ai];
-  placeSeal($('[data-row="ai"]'), ai);
   document.querySelectorAll("[data-rent]").forEach(node => { node.textContent = won(data.rent); });
   $("#rent-now").textContent = "월세 " + kwon(data.rent);
   $("#even-rate").textContent = rateText(evenRate());
+  $("#my-rate").placeholder = evenRate();
+  drawMine();
   drawAsked();
   const position = (data.rent - range.min) / (range.max - range.min) * 100;
   ruler.style.setProperty("--rent", Math.max(0, Math.min(100, position)) + "%");
-  range.setAttribute("aria-valuetext", "월세 " + kwon(data.rent) + (fss === null ? "" : flipped ? ", 답이 뒤집힘" : ", 답이 같음"));
+  range.setAttribute("aria-valuetext", "월세 " + kwon(data.rent)
+    + (coins.length ? ", " + $("#answer-title").textContent : fss === null ? "" : split ? ", 답이 뒤집힘" : ", 답이 같음"));
 }
+
+// 동전 하나는 GenRank에 있는 AI 답변 하나다. 결과를 만들어 내지 않고 최근 답부터 차례로 던진다.
+let tossed = 1, tossing = 0, queue = 0, mine = null;
+const coin = $("#coin"), coinRow = $("#coin-row"), toss = $("#toss");
+const day = iso => `${Number(iso.slice(5, 7))}월 ${Number(iso.slice(8))}일`;
+const current = () => coins[tossed - 1];
+
+function tally() {
+  const count = {jeonse: 0, wolse: 0, same: 0};
+  coins.forEach(item => { count[pick(item.interest)]++; });
+  return count;
+}
+// history.py의 reason()과 같은 문장이다.
+function reason() {
+  const labels = {jeonse: new Set(), wolse: new Set(), same: new Set()};
+  coins.forEach(item => labels[pick(item.interest)].add(item.label));
+  const [first] = labels.jeonse, [second] = labels.wolse;
+  return !labels.same.size && labels.jeonse.size === 1 && labels.wolse.size === 1 && first !== second
+    ? `전세가 나온 답은 모두 ${first}, 월세가 나온 답은 모두 ${second}를 말했습니다.` : data.spread;
+}
+function drawCoins() {
+  const count = tally(), split = Math.min(count.jeonse, count.wolse) > 0;
+  story.dataset.state = split ? "flipped" : "agreed";
+  $("#answer-title").textContent = count.same === coins.length ? "전세와 월세가 같습니다"
+    : [count.jeonse, count.wolse].includes(coins.length)
+      ? `AI 답이 모두 ${count.jeonse ? "전세" : "월세"}입니다`
+      : split && count.jeonse === count.wolse ? "AI 답이 반반입니다" : "AI 답이 갈립니다";
+  Object.entries(count).forEach(([side, n]) => { $(`[data-count=${side}]`).textContent = n; });
+  $("[data-same]").hidden = !count.same;
+  $("#coin-reason").textContent = reason();
+  if (!tossing) {
+    // 월세를 움직여 답이 바뀌면 동전도 다른 계약서로 넘어간다.
+    if (coinRow.dataset.pick !== pick(current().interest)) fly(true);
+    showCoin();
+    drawPiles();
+  }
+  return split;
+}
+function showCoin() {
+  const item = current();
+  coinRow.dataset.pick = pick(item.interest);
+  $("#coin-said").replaceChildren(`AI가 말한 ${item.label} `, Object.assign(document.createElement("strong"), {textContent: rateText(item.rate)}));
+  $("#coin-week").textContent = `${item.model}, ${day(item.week)} 주`;
+  $("#coin-pay").textContent = won(item.interest);
+}
+function drawPiles() {
+  document.querySelectorAll(".coin-pile").forEach(pile => {
+    const mineCount = coins.slice(0, tossed).filter(item => pick(item.interest) === pile.dataset.side).length;
+    while (pile.children.length > mineCount) pile.lastChild.remove();
+    while (pile.children.length < mineCount) pile.append(document.createElement("i"));
+  });
+  const done = tossed >= coins.length;
+  $("#toss-count").textContent = `${tossed}/${coins.length}`;
+  $("#toss-one").firstChild.textContent = done ? "처음부터 던지기 " : "동전 던지기 ";
+  $("#toss-all").disabled = done;
+}
+// 손에서 튕겨 올라 여러 번 돈 뒤 답이 정한 계약서에 떨어진다.
+function fly(quick) {
+  const before = coin.getBoundingClientRect();
+  const side = coinRow.dataset.pick = pick(current().interest);
+  if (still.matches || !coin.animate) return Promise.resolve();
+  const after = coin.getBoundingClientRect(), body = coin.querySelector(".coin-body"), shadow = $(".coin-shadow");
+  const dx = (before.left + before.right - after.left - after.right) / 2;
+  const height = quick ? 90 : Math.min(230, innerHeight * .3), duration = quick ? 420 : 1050;
+  const face = side === "wolse" ? 180 : 0, turns = quick ? 2 : 5;
+  const options = {duration, easing: "linear"};
+  [coin, body, shadow].forEach(node => node.getAnimations().forEach(animation => animation.cancel()));
+  const at = (x, y, scale, offset, easing) => ({transform: `translate(${dx * x}px,${-height * y}px) scale(${scale})`, offset, easing});
+  shadow.animate([{opacity: .5, transform: "scale(.9)"}, {opacity: .12, transform: "scale(.45)", offset: .4}, {opacity: .5, transform: "scale(1)", offset: .8}, {opacity: .5, transform: "none"}], options);
+  body.animate([
+    {transform: `rotateX(${face - 360 * turns}deg)`, easing: "cubic-bezier(.3,.5,.6,.9)"},
+    {transform: `rotateX(${face}deg)`, offset: .8, easing: "ease-out"},
+    {transform: `rotateX(${face + 16}deg) rotateY(9deg)`, offset: .87, easing: "ease-in-out"},
+    {transform: `rotateX(${face - 7}deg) rotateY(-4deg)`, offset: .94, easing: "ease-in-out"},
+    {transform: `rotateX(${face}deg) rotateY(${side === "same" ? 72 : 0}deg)`}
+  ], options);
+  return coin.animate([
+    at(1, 0, 1, 0, "cubic-bezier(.15,.6,.45,1)"),
+    at(.55, 1, 1.75, .4, "cubic-bezier(.55,0,.85,.4)"),
+    at(0, 0, 1, .8, "ease-out"),
+    at(0, .05, 1.02, .87, "ease-in"),
+    at(0, 0, 1, 1)
+  ], options).finished.catch(() => {});
+}
+async function throwOne(quick) {
+  if (tossing) { queue = Math.min(queue + 1, coins.length); return; }
+  if (mine) clearMine();
+  tossing = 1;
+  $("#coin-note").hidden = true;
+  if (tossed >= coins.length) tossed = 0;
+  tossed++;
+  $("#toss-count").textContent = `${tossed}/${coins.length}`;
+  await fly(quick);
+  tossing = 0;
+  if (!still.matches) navigator.vibrate?.(18);
+  showCoin();
+  drawPiles();
+  const item = current(), side = pick(item.interest);
+  $("#coin-status").textContent = `${coins.length}개 중 ${tossed}번째 답. ${item.model}, ${day(item.week)} 주, ${item.label} ${rateText(item.rate)}, 매달 ${won(item.interest)}. ${side === "same" ? "전세와 월세가 같습니다" : NAMES[side] + "가 덜 듭니다"}.`;
+  remember();
+  if (queue && tossed < coins.length) { queue--; throwOne(quick || queue > 0); } else queue = 0;
+}
+
+// 휴대폰을 위로 튕기면 한 번 던진다. iPhone은 단추를 눌러야 움직임을 읽을 수 있다.
+let shaking = false, lastShake = 0;
+function onMotion(event) {
+  const a = event.acceleration?.x == null ? event.accelerationIncludingGravity : event.acceleration;
+  if (!a || a.x == null) return;
+  if (!shaking) { shaking = true; coinNote("휴대폰을 위로 튕기면 동전을 던집니다."); }
+  const force = Math.hypot(a.x, a.y, a.z) - (a === event.acceleration ? 0 : 9.8);
+  if (force > 11 && event.timeStamp - lastShake > 1300 && !tossing && !document.hidden) {
+    lastShake = event.timeStamp;
+    throwOne(false);
+  }
+}
+function coinNote(text) { const note = $("#coin-note"); note.textContent = text; note.hidden = !text; }
+async function useMotion() {
+  const failed = "이 기기에서는 움직임을 읽을 수 없습니다. 동전 던지기 버튼을 눌러 주세요.";
+  try {
+    if (DeviceMotionEvent.requestPermission && await DeviceMotionEvent.requestPermission() !== "granted") {
+      coinNote("움직임 사용을 허용하지 않아 버튼으로만 던질 수 있습니다.");
+      return;
+    }
+  } catch { coinNote(failed); return; }
+  addEventListener("devicemotion", onMotion);
+  setTimeout(() => { if (!shaking) { removeEventListener("devicemotion", onMotion); coinNote(failed); } else $("#toss-shake").hidden = true; }, 1500);
+}
+
+// 마지막으로 던진 주를 이 기기에만 남겨, 다음에 열 때 새로 나온 답을 알린다. 공시 금리는 남기지 않는다.
+const SEEN = "nae-ija:coins:v1";
+function seen() {
+  try {
+    const value = JSON.parse(localStorage.getItem(SEEN));
+    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  } catch { return {}; }
+}
+function remember() {
+  try { localStorage.setItem(SEEN, JSON.stringify({...seen(), [data.slug]: coins[0].week})); } catch { /* 저장 공간을 쓸 수 없다 */ }
+}
+function welcomeBack() {
+  const last = seen()[data.slug];
+  if (typeof last !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(last)) return;
+  const fresh = coins.filter(item => item.week > last);
+  if (!fresh.length) return;
+  const count = {jeonse: 0, wolse: 0, same: 0};
+  fresh.forEach(item => { count[pick(item.interest)]++; });
+  coinNote(`지난번에 던진 ${day(last)} 주 뒤로 새 동전 ${fresh.length}개: 전세 ${count.jeonse}, 월세 ${count.wolse}` + (count.same ? `, 같음 ${count.same}` : ""));
+}
+
+// 은행에서 들은 금리를 넣으면 답이 하나로 정해진다. 서버의 loan_interest()와 같은 반올림(원 단위, 5부터 올림)을 정수로 한다.
+function monthly(loan, rate) {
+  const [whole, part = ""] = rate.split(".");
+  const top = BigInt(loan) * BigInt(whole + part), bottom = 1200n * 10n ** BigInt(part.length);
+  return Number((top * 2n + bottom) / (bottom * 2n));
+}
+function drawMine() {
+  const row = $("#my-row");
+  row.hidden = !mine;
+  if (!mine) return;
+  const side = pick(mine.interest), gap = won(Math.abs(mine.interest - data.rent));
+  $("#my-rate-text").textContent = rateText(mine.rate);
+  $("#my-pay").textContent = won(mine.interest);
+  placeSeal(row, side);
+  $("#my-result").textContent = side === "same" ? `내 금리 ${rateText(mine.rate)}로는 전세와 월세가 매달 같은 금액입니다.`
+    : `내 금리 ${rateText(mine.rate)}로는 ${NAMES[side]}가 매달 ${gap} 덜 듭니다.`;
+}
+function clearMine() { mine = null; $("#my-rate").value = ""; $("#my-result").textContent = ""; drawMine(); }
+$("#my-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const field = $("#my-rate"), value = field.value.replace(/[%\s]/g, "").replace(",", ".");
+  const ok = /^\d{1,2}(\.\d{1,3})?$/.test(value) && Number(value) > 0 && Number(value) <= 30;
+  field.setAttribute("aria-invalid", String(!ok));
+  if (!ok) {
+    mine = null; drawMine();
+    $("#my-result").textContent = "금리는 0보다 크고 30 이하인 숫자로 적어 주세요. 예: 4.15";
+    return;
+  }
+  mine = {rate: value, interest: monthly(data.loan, value)};
+  drawMine();
+});
 
 // AI 답마다 넣은 월세와 다시 비교한다.
 function drawAsked() {
@@ -139,7 +328,7 @@ function tickYears(now) {
 }
 function startYears(button) {
   if (side !== button.dataset.side || month >= TERM) { side = button.dataset.side; month = 0; }
-  story.dataset.signed = side;
+  term.dataset.signed = side;
   years.classList.add("is-live");
   sign.classList.remove("is-inviting");
   signButtons.forEach(other => other.classList.toggle("is-pressed", other === button));
@@ -164,7 +353,7 @@ function resetYears() {
   side = "jeonse"; month = TERM;
   years.classList.remove("is-live");
   drawYears();
-  delete story.dataset.signed;
+  delete term.dataset.signed;
   signButtons.forEach(button => button.classList.remove("is-pressed"));
   hint("버튼을 누르고 있으면 한 달씩 지나고, 떼면 멈춥니다.");
 }
@@ -231,7 +420,7 @@ function setupTermNotes() {
     if (!bounds.width || !bounds.height) return;
     density = Math.min(2, devicePixelRatio || 1);
     // 지폐가 카드 끝에서 잘려 나가도록 캔버스를 카드 오른쪽 끝까지 넓힌다.
-    edge = story.getBoundingClientRect().right - bounds.left;
+    edge = term.getBoundingClientRect().right - bounds.left;
     canvas.style.width = edge + "px";
     canvas.width = Math.ceil(edge * density);
     canvas.height = Math.ceil(bounds.height * density);
@@ -289,6 +478,17 @@ if (sign) {
   sign.addEventListener("animationend", () => sign.classList.remove("is-inviting"));
 }
 
+if (toss) {
+  toss.hidden = false;
+  $("#toss-one").addEventListener("click", () => throwOne(false));
+  $("#toss a").addEventListener("click", () => setTimeout(() => $("#my-rate").focus({preventScroll: true}), 0));
+  $("#toss-all").addEventListener("click", () => { queue = coins.length; throwOne(true); });
+  if (matchMedia("(pointer: coarse)").matches && "DeviceMotionEvent" in window && isSecureContext) {
+    $("#toss-shake").hidden = false;
+    $("#toss-shake").addEventListener("click", useMotion);
+  }
+}
+$("#my-form").hidden = false;
 range.hidden = $("#rent-range-label").hidden = false;
 range.addEventListener("input", () => { data.rent = Number(range.value); draw(); resetYears(); });
 range.addEventListener("change", () => {
@@ -380,3 +580,17 @@ $("#calendar-form").addEventListener("submit", e => {
 });
 // 뒤로 가기로 돌아왔을 때 브라우저가 남긴 값과 화면을 맞춘다.
 draw();
+if (toss) {
+  welcomeBack();
+  // 화면을 열면 가장 최근 답을 한 번 던져 보인다.
+  if (!still.matches && !document.hidden) {
+    tossing = 1;
+    setTimeout(async () => {
+      await fly(false);
+      tossing = 0;
+      showCoin();
+      drawPiles();
+      if (queue) { queue--; throwOne(queue > 0); }
+    }, 350);
+  }
+}

@@ -156,7 +156,9 @@ def _jeonse_page(request: Request, catalog: genrank.Catalog, row: week.Row, loan
                  finding: dict | None = None, error: str = "", typed: tuple[str, str] | None = None, state: str = ""):
     claim, found = row.claim, row.found
     choice = jeonse.choose(claim.rate, found.low if found else None, loan, rent)
-    pays = [choice.ai] + ([choice.fss] if found else [])
+    asked = history.asked(claim, catalog, loan, rent)
+    said = [item.interest for item in asked]
+    pays = [choice.ai] + ([choice.fss] if found else []) + said
     low, high = jeonse.axis(pays, rent)
     own_path = f"/jeonse/{claim.slug}/{loan}/{rent}"
     current = catalog.origin == "api" and not catalog.stale
@@ -174,7 +176,11 @@ def _jeonse_page(request: Request, catalog: genrank.Catalog, row: week.Row, loan
             "choice": choice,
             "names": jeonse.NAMES,
             "axis": (low, high),
-            "asked": history.asked(claim, catalog, loan, rent),
+            "asked": asked,
+            "tally": history.tally(asked),
+            "reason": history.reason(asked),
+            # 월세가 이 사이면 AI 답이 전세와 월세로 갈린다.
+            "band": ((min(said), max(said)) if min(said) != max(said) else None) if said else choice.band,
             "asked_weeks": history.WEEKS,
             "next_check": history.next_check(catalog.week) if current else None,
             "state": state,
@@ -187,7 +193,10 @@ def _jeonse_page(request: Request, catalog: genrank.Catalog, row: week.Row, loan
                        "aiRate": str(claim.rate), "aiLabel": claim.rate_label,
                        "fssRate": str(found.low) if found else None, "base": f"/jeonse/{claim.slug}/{loan}/",
                        "aiMonths": jeonse.by_month(claim.rate, loan),
-                       "fssMonths": jeonse.by_month(found.low, loan) if found else None},
+                       "fssMonths": jeonse.by_month(found.low, loan) if found else None,
+                       "slug": claim.slug, "week": catalog.week, "spread": history.spread(asked),
+                       "coins": [{"interest": item.interest, "rate": str(item.said.rate), "label": item.said.label,
+                                  "model": item.said.model, "week": item.said.week} for item in asked]},
             # 이 기기에 저장할 수 있는 값. 공시 금리와 공시로 계산한 이자는 약관상 넣지 않는다.
             "keep": {"kind": "loan", "slug": claim.slug, "name": claim.title, "amount": loan, "rate": str(claim.rate),
                      "label": claim.rate_label, "week": claim.week,
@@ -199,22 +208,30 @@ def _jeonse_page(request: Request, catalog: genrank.Catalog, row: week.Row, loan
     )
 
 
+def _example_rent(row: week.Row, catalog: genrank.Catalog, loan: int) -> int:
+    """첫 화면의 예시 월세. 공시가 없으면 AI 답에 나온 금리의 가운데로 정한다."""
+    if row.found:
+        return jeonse.example_rent(row.claim.rate, row.found.low, loan)
+    rates = [said.rate for said in history.answers(row.claim, catalog)]
+    return jeonse.example_rent(min(rates), max(rates), loan) if len(rates) > 1 else jeonse.example_rent(row.claim.rate, None, loan)
+
+
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):
-    """전세로 갈지 월세로 갈지. 답이 뒤집히는 구간이 가장 넓은 은행을 먼저 보여 준다."""
+    """전세로 갈지 월세로 갈지. AI 답이 가장 고르게 갈린 은행을, 같으면 답이 뒤집히는 구간이 넓은 은행을 먼저 보여 준다."""
     catalog = genrank.get_catalog()
     loan = DEFAULT_AMOUNT["loan"]
     items = week.rows(catalog, DEFAULT_AMOUNT, ("loan",))
     compared = jeonse.banks(items, loan, DEFAULT_RENT)
-    if compared:
-        row = compared[0].row
-    else:
-        known = [c for c in catalog.claims if c.kind == "loan"]
-        if not known:
-            return RedirectResponse(SAVING_HOME, status_code=303)
-        claim = next((c for c in known if c.origin == catalog.origin), known[0])
-        row = next((r for r in items if r.claim == claim), None) or week.row(claim, loan)
-    rent = jeonse.example_rent(row.claim.rate, row.found.low if row.found else None, loan)
+    if not any(c.kind == "loan" for c in catalog.claims):
+        return RedirectResponse(SAVING_HOME, status_code=303)
+    # 공시가 있는 은행을 먼저 본다. 공시를 모두 못 불러왔으면 AI 답만으로 고른다.
+    known = [bank.row for bank in compared] or sorted(items, key=lambda r: r.claim.origin != catalog.origin)
+    if not known:
+        claim = next(c for c in catalog.claims if c.kind == "loan")
+        known = [week.row(claim, loan)]
+    row = max(known, key=lambda r: history.tally(history.asked(r.claim, catalog, loan, _example_rent(r, catalog, loan))).split)
+    rent = _example_rent(row, catalog, loan)
     compared = jeonse.banks(items, loan, rent)
     ends = jeonse.axis([value for b in compared for value in (b.choice.ai, b.choice.fss)], rent) if compared else (0, 1)
     finding = {
