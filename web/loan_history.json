@@ -75,4 +75,15 @@
   {"week": "2026-12-27", "company": "0010927", "model": "Naver AI Tab", "rate": "4.44", "label": "최저금리"},
   {"week": "2026-12-27", "company": "0013175", "model": "Naver AI Tab", "rate": "3.65", "label": "최저금리"},
   {"week": "2026-12-27", "company": "0013909", "model": "Naver AI Tab", "rate": "4.93", "label": "최저금리"}
+],
+"counts": [
+  {"week": "2026-11-01", "total": 8, "rated": 7, "rent": 0},
+  {"week": "2026-11-08", "total": 8, "rated": 8, "rent": 0},
+  {"week": "2026-11-15", "total": 8, "rated": 6, "rent": 0},
+  {"week": "2026-11-22", "total": 8, "rated": 8, "rent": 0},
+  {"week": "2026-11-29", "total": 8, "rated": 7, "rent": 0},
+  {"week": "2026-12-06", "total": 6, "rated": 5, "rent": 0},
+  {"week": "2026-12-13", "total": 6, "rated": 6, "rent": 0},
+  {"week": "2026-12-20", "total": 6, "rated": 6, "rent": 0},
+  {"week": "2026-12-27", "total": 6, "rated": 5, "rent": 0}
 ]}

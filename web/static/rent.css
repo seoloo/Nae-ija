@@ -1,5 +1,19 @@
 /* 전세·월세 비교 — 두 종이 계약서, AI 답을 던지는 동전, 공시와 내 금리의 도장. */
-.rent-page .rent-form { grid-template-columns: minmax(0,1fr) minmax(0,1.1fr) minmax(0,1.1fr) auto; }
+.rent-page .fan-intro h1 { font-size: 36px; line-height: 1.28; }
+.rent-page .moment { font-size: 17px; }
+/* 은행과 대출금은 접어 두고, 월세는 월세 계약서 위에서 바로 고친다. */
+.rent-terms summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; min-height: 44px; padding-inline: 2px; list-style: none; cursor: pointer; font-size: 17px; color: var(--ink); }
+.rent-terms summary::-webkit-details-marker { display: none; }
+.terms-open { color: var(--green); font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+.rent-terms[open] .terms-open { visibility: hidden; }
+.rent-page .rent-form { grid-template-columns: minmax(0,1fr) minmax(0,1.1fr) auto; padding-bottom: 6px; }
+.rent-page .visit-note { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; margin: 0 0 8px; padding-bottom: 8px; border-bottom: 1px dashed #c4b99e; font-size: 14px; color: var(--muted); }
+.visit-note > span { flex: 1 1 0; min-width: 190px; }
+.visit-note b { color: var(--ink); white-space: nowrap; }
+.rent-go { margin-top: 10px; }
+.visit-note.is-new b { color: var(--loss); }
+.visit-note a { display: inline-flex; align-items: center; min-height: 44px; margin-block: -12px; margin-left: auto; font-weight: 700; }
+.mini-coin { flex: none; width: 18px; height: 18px; border: 3px solid #d3aa52; border-radius: 50%; background: #dfe1dc; box-shadow: 0 0 0 1px #8f6b22; }
 .contract-story { --gutter: 20px; --seal-size: 56px; --paper-inset: 20px; margin-top: 16px !important; padding: 16px 28px 12px; border-radius: 22px; background: var(--cash-paper); }
 .answer { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 18px; }
 .rent-page .answer-title { font-size: 36px; font-weight: 700; line-height: 1.16; letter-spacing: -.055em; color: var(--green); }
@@ -38,7 +52,7 @@
 .contract-row[data-pick=same] .seal { visibility: hidden; opacity: 0; }
 .contract-row:last-child .seal { bottom: 23px; }
 /* 동전. 앞면은 전세, 뒷면은 월세이고 AI 답변 하나가 동전 하나다. */
-.contract-row.coin-row { --coin: 124px; grid-row: 2; z-index: 3; }
+.contract-row.coin-row { --coin: 112px; grid-row: 2; z-index: 3; }
 .coin-row .row-label { z-index: 2; }
 .coin-stage { grid-column: 1 / -1; position: relative; height: calc(var(--coin) + 12px); }
 .coin-spot { position: absolute; top: 6px; left: calc(25% - var(--gutter)/4 - var(--coin)/2); display: grid; place-items: center; width: var(--coin); height: var(--coin); border: 1.5px dashed #c9bfa8; border-radius: 50%; color: #756c58; font-size: 17px; }
@@ -55,9 +69,28 @@
 .coin-face { position: absolute; inset: 0; width: 100%; height: 100%; backface-visibility: hidden; -webkit-backface-visibility: hidden; transform: translateZ(4px); }
 .coin-face.coin-wolse { transform: rotateX(180deg) translateZ(4px); }
 .coin-face text { font: 700 27px var(--serif); letter-spacing: -.04em; }
+.coin-face .coin-side { font: 700 15px var(--sans); }
+.coin-face .coin-rent { font: 700 31px var(--sans); letter-spacing: -.06em; transition: opacity .3s; }
+.coin-rent:is([data-long="4"],[data-long="5"]) { font-size: 25px !important; }
+.coin-rent:not([data-long="2"],[data-long="3"],[data-long="4"],[data-long="5"]) { font-size: 17px !important; }
+/* 뒷면이 비어 있는 동전. AI 답에는 월세가 없었다. */
+.coin-blank { opacity: 0; transition: opacity .2s; }
+.is-blank .coin-blank { opacity: 1; }
+.is-blank .coin-rent { opacity: 0; transition: none; }
+.coin-row.is-engraving > .coin-stage :is(.coin,.coin-shadow) { left: calc(50% - var(--coin)/2); transition: left .22s ease-out; }
+.coin-row.is-engraving > .coin-stage .coin-body { transform: rotateX(180deg); transition: transform .22s; }
+.coin-row.is-engraving > .coin-stage .coin-shadow { scale: 1; }
 .coin-body i { position: absolute; inset: 0; border-radius: 50%; background: #8c7440; }
 .coin-body i:nth-of-type(1) { transform: translateZ(-3px); } .coin-body i:nth-of-type(2) { transform: translateZ(-1.5px); }
 .coin-body i:nth-of-type(4) { transform: translateZ(1.5px); } .coin-body i:nth-of-type(5) { transform: translateZ(3px); }
+.contract-row .pay-mine { padding-right: 0; border: 0; color: var(--ink); font-size: 14px; letter-spacing: 0; }
+.contract-row .pay small,.pay-mine label { display: block; font-size: 13px; font-weight: 400; line-height: 1.4; letter-spacing: 0; color: var(--muted); }
+.pay-mine .amount-field { position: relative; display: block; width: 100%; max-width: 250px; margin-inline: auto; }
+.rent-page .pay-mine input { width: 100%; height: 46px; min-height: 46px; margin: 0; padding: 0 34px 0 8px; border: 2px dashed #8f6b22; border-radius: 6px; background: #fff8e6; color: var(--ink); font-size: 26px; font-weight: 700; letter-spacing: -.045em; text-align: right; font-variant-numeric: tabular-nums; }
+.rent-page .pay-mine input:focus { border-style: solid; outline: 2px solid var(--stamp); outline-offset: 0; }
+.rent-page .pay-mine .amount-field > span { position: absolute; right: 11px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 16px; }
+.rent-page .rent-help:not(.is-error) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.rent-page .rent-help.is-error { margin-top: 10px; font-size: 14px; color: var(--loss); font-weight: 700; text-align: right; }
 .contract-row.coin-row .pay { min-height: 0; padding: 2px 0 0; border: 0; text-align: center; font-size: clamp(22px,2.4vw,32px); }
 .coin-piles { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; }
 .contract-row .coin-pile { display: flex; justify-content: center; min-height: 22px; margin: 2px var(--paper-inset) 0; padding: 0 0 8px 7px; border-bottom: 1px solid #d8cfba; }
@@ -85,7 +118,20 @@
 #my-form button { min-height: 46px; margin: 0; padding-inline: 22px; border-radius: 10px; }
 .rent-page .my-result { margin-top: 10px; font-size: 18px; font-weight: 700; color: var(--ink); }
 .rent-page .my-result:empty { display: none; }
-@media (prefers-reduced-motion: reduce) { .coin-pile i { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .coin-pile i { animation: none; } .coin-rent,.coin-blank,.coin-row.is-engraving > .coin-stage * { transition: none !important; } }
+/* 9주 동안의 AI 답. 빈 동전 하나가 답 하나다. */
+.rent-page main > .silence { margin-top: 22px; }
+.silence h2 { font-family: var(--serif); font-size: 25px; line-height: 1.35; }
+.rent-page .silence > p { margin-top: 6px; font-size: 16px; line-height: 1.6; }
+.rent-page .silence > .small { font-size: 13px; }
+.silence-weeks { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 16px 18px; margin: 14px 0 0; padding: 0; list-style: none; }
+.silence-weeks li { display: flex; flex-direction: column; justify-content: space-between; gap: 6px; padding: 0; border: 0; font-size: 13px; color: var(--muted); }
+.blank-coins { display: grid; grid-template-columns: repeat(4,26px); gap: 5px; min-height: 57px; align-content: start; }
+.blank-coins i { width: 26px; height: 26px; border: 4px solid #d3aa52; border-radius: 50%; background: #dfe1dc; box-shadow: 0 0 0 1px #8f6b22; }
+.blank-coins i.is-said { background: var(--ink); }
+.silence .links a { display: inline-flex; align-items: center; min-height: 44px; }
+.silence-mine { color: var(--ink) !important; font-weight: 700; }
+.my-coin { display: grid; place-items: center; width: 60px; height: 60px; border: 6px solid #d3aa52; border-radius: 50%; background: #dfe1dc; box-shadow: 0 0 0 1px #8f6b22, 2px 4px 5px #4a351a40; color: #30342f; font-size: 14px; letter-spacing: -.06em; }
 .rent-ruler { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; margin-top: 18px; }
 .rent-ruler label { font-size: 14px; color: var(--muted); }
 .rent-ruler label[hidden] { display: none; }
@@ -210,99 +256,3 @@
 .bank-list .finding-above,.bank-list .links { grid-column: 1 / -1; }
 .rent-page .bank-list .links { gap: 0 14px; }
 .rent-page .bank-list .links a { min-height: 44px; }
-@media (max-width: 800px) {
-  .rent-page .rent-form { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
-  .rent-page .rent-form label:first-child { grid-column: auto; }
-  .rent-page .rent-form label:nth-child(2) { grid-column: 2; grid-row: 1; }
-  .rent-page .rent-form button { padding-inline: 8px; }
-  .contract-story { --gutter: 12px; --seal-size: 46px; --paper-inset: 10px; margin-top: 10px !important; padding: 12px 12px 4px; border-radius: 18px; }
-  .rent-page .answer-title { font-size: 28px; }
-  .rent-page .answer-text { font-size: 14px; gap: 0 7px; }
-  .contracts { margin-top: 10px; }
-  .sheet::before { inset: 5px; }
-  .sheet::after { width: 14px; height: 14px; }
-  .contract-head { padding-top: 12px; padding-bottom: 5px; }
-  .contract-head p { padding-bottom: 6px; }
-  .contract-head strong { font-size: 19px; }
-  .contract-head span { margin-top: 2px; font-size: 12px; }
-  .contract-row { padding-bottom: 6px; }
-  .contract-row:last-child { padding-bottom: 10px; }
-  .contract-row .row-label { margin-bottom: 2px; font-size: 12px; padding: 1px 6px; }
-  .contract-row .pay { font-size: 18px; min-height: calc(var(--seal-size) + 5px); padding-block: 3px; padding-right: calc(var(--seal-size) + 6px); }
-  .contract-row .seal { bottom: 11px; font-size: 15px; }
-  .contract-row:last-child .seal { bottom: 15px; }
-  .seal small { font-size: 9px; }
-  .rent-ruler { margin-top: 8px; }
-  .contract-row.coin-row { --coin: 96px; padding-bottom: 6px; }
-  .contract-row.coin-row .pay { font-size: 20px; padding: 0; }
-  .coin-stage { height: calc(var(--coin) + 6px); }
-  .coin,.coin-shadow,.coin-spot { top: 2px; }
-  .contract-row .coin-pile { min-height: 18px; padding-bottom: 6px; }
-  .coin-pile i { width: 16px; height: 16px; border-width: 2.5px; margin-left: -6px; }
-  .toss { grid-template-columns: minmax(0,1.6fr) minmax(0,1fr); margin-top: 10px; gap: 0 10px; }
-  .toss > * { min-height: 48px; }
-  .toss .primary { font-size: 18px; }
-  .rent-page .coin-reason { margin-top: 0; font-size: 14px; }
-  .my-steps { grid-template-columns: minmax(0,1fr); }
-  .rent-now { font-size: 17px; }
-  .rent-page .band-text { font-size: 12px; }
-  .rent-page .even-line { font-size: 15px; }
-  .rent-page .turning-point { padding: 16px; }
-  .sign-row { margin-top: 10px; }
-  .rent-page .term-story h2 { font-size: 21px; }
-  .sign { --spot: 42px; min-height: 58px; padding: 5px 7px 5px 9px; gap: 2px; font-size: 15px; }
-  .sign-place { width: calc(var(--spot) + 20px); }
-  .sign-spot { font-size: 14px; }
-  .sign-ink { border-width: 2.5px; }
-  .sign-ink b { font-size: 16px; }
-  .sign-ink small { font-size: 9px; }
-  .stamp { width: 20px; height: 37px; bottom: 3px; left: -2px; }
-  .sign.is-pressed .stamp { transform: translate(calc(22px + var(--spot)/2 - 10px),calc(var(--spot)/-2 + 10px)) rotate(0); }
-  .year-months i { flex-basis: 10px; }
-  .year-track { gap: 0 6px; min-height: 18px; margin-bottom: 2px; }
-  .year-mark { font-size: 12px; }
-  .years { grid-template-columns: minmax(0,1fr); gap: 3px; margin-top: 8px; }
-  .contract-story .year-hint { font-size: 12px; }
-  .year-copy { min-height: 84px; text-align: center; }
-  .rent-page .year-label { font-size: 13px; }
-  .rent-page .year-line { font-size: 15px; }
-  .rent-page .year-other { font-size: 14px; }
-  .rent-page .term-notes { --note-max: 96px; }
-  .rent-page .finding-short { margin-top: 14px; }
-  .cash-fan .asked h2 { font-size: 21px; }
-  .rent-page .asked-count { font-size: 15px; }
-  .asked-sides,.asked-list { column-gap: 24px; }
-  .rent-page .asked-side { font-size: 14px; }
-  .asked-side strong { font-size: 24px; }
-  .asked-list li { grid-template-columns: minmax(0,1fr); padding: 8px 0; font-size: 13px; }
-  .asked-rate strong { font-size: 20px; }
-  .asked-week { font-size: 12px; }
-  .rent-page .bank-axis { margin-left: 0; }
-  .rent-page .bank-list > li { grid-template-columns: minmax(0,1fr); gap: 2px; }
-  .bank-interval { grid-column: 1; grid-row: auto; }
-  .rent-page .bank-list .finding-rates { grid-column: 1; }
-  .bank-list .links { justify-content: space-between; }
-}
-@media (max-width: 519px) {
-  .rent-page > main { padding-top: 6px; }
-  .contract-story { --gutter: 10px; --seal-size: 40px; --paper-inset: 9px; padding-inline: 10px; }
-  .rent-page .answer-title { font-size: 26px; }
-  .rent-page .answer-text { flex-basis: 100%; justify-content: space-between; font-size: 13px; }
-  .contract-head strong { font-size: 18px; }
-  .contract-row .pay { font-size: 17px; min-height: 45px; padding-right: 45px; }
-  .contract-row.coin-row { --coin: 88px; }
-  .contract-row .seal { font-size: 14px; }
-  .rent-page .source-caption { font-size: 12px; gap: 0 5px; }
-  .rent-page .source-caption .claim-origin { font-size: 11px; }
-}
-@media (max-width: 374px) {
-  .rent-page .finding-short strong { font-size: 13px; letter-spacing: -.055em; }
-  .contract-story { --paper-inset: 8px; --seal-size: 39px; }
-  .contract-row .pay { font-size: 16px; padding-right: 44px; }
-  .sign { font-size: 14px; padding-inline: 8px 8px; }
-}
-@media (max-width: 519px) {
-  [data-digits="8"] .contract-row .pay { font-size: 14px; }
-  [data-digits="9"] .contract-row .pay { font-size: 12.5px; }
-  [data-digits] .contract-row.coin-row .pay { font-size: 16px; }
-}

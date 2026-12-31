@@ -54,6 +54,20 @@ def korean_won(n: int) -> str:
 templates.env.filters["won"] = lambda n: f"{n:,}원"
 templates.env.filters["rate"] = lambda r: f"{r:.{max(2, -r.normalize().as_tuple().exponent)}f}%"
 templates.env.filters["kwon"] = korean_won
+
+
+def engraved(n: int) -> str:
+    """동전 뒷면에 새기는 월세. rent.js의 engraved()와 같다."""
+    if n < 10_000:
+        return f"{n:,}원"
+    if n % 100_000_000 == 0:
+        return f"{n // 100_000_000}억"
+    if n % 1_000 == 0:
+        return f"{n // 10_000:,}{f'.{n % 10_000 // 1_000}' if n % 10_000 else ''}만"
+    return f"{n:,}"
+
+
+templates.env.filters["engraved"] = engraved
 templates.env.globals.update(site=SITE, week=WEEK, kinds=KINDS, default_amount=DEFAULT_AMOUNT, default_rent=DEFAULT_RENT)
 
 
@@ -182,6 +196,8 @@ def _jeonse_page(request: Request, catalog: genrank.Catalog, row: week.Row, loan
             # 월세가 이 사이면 AI 답이 전세와 월세로 갈린다.
             "band": ((min(said), max(said)) if min(said) != max(said) else None) if said else choice.band,
             "asked_weeks": history.WEEKS,
+            "silence": history.silence(catalog.week),
+            "question": history.QUESTION,
             "next_check": history.next_check(catalog.week) if current else None,
             "state": state,
             "canonical": own_path if state else "",
@@ -195,6 +211,7 @@ def _jeonse_page(request: Request, catalog: genrank.Catalog, row: week.Row, loan
                        "aiMonths": jeonse.by_month(claim.rate, loan),
                        "fssMonths": jeonse.by_month(found.low, loan) if found else None,
                        "slug": claim.slug, "week": catalog.week, "spread": history.spread(asked),
+                       "rentMax": MAX_RENT, "rentError": RENT_ERROR,
                        "coins": [{"interest": item.interest, "rate": str(item.said.rate), "label": item.said.label,
                                   "model": item.said.model, "week": item.said.week} for item in asked]},
             # 이 기기에 저장할 수 있는 값. 공시 금리와 공시로 계산한 이자는 약관상 넣지 않는다.

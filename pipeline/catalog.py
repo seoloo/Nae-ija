@@ -44,15 +44,17 @@ def main() -> int:
         return 1
     found = discover.claims(received.answers, listing, received.week)
     try:
-        said = [row for week in history.weeks(received.week)
-                for row in history.read(history.fetch(key, week), listing, week)]
+        past = {week: history.fetch(key, week) for week in history.weeks(received.week)}
     except genrank.Unavailable as exc:
         print(f"지난 답변을 가져오지 못했습니다({exc}). 기존 목록은 유지됩니다.")
         return 1
+    said = [row for week, answers in past.items() for row in history.read(answers, listing, week)]
+    counts = [history.count(answers, week) for week, answers in past.items()]
     rows = merge(discover.read_file(), found, received.week)
     write(rows, discover.FILE)
-    history.write(said, records.FILE)
-    print(f"{received.week} 주 · 추가 상품 {len(found)}개, 이전 기록 {len(rows) - len(found)}개, 전세대출 답 {len(said)}개")
+    history.write(said, records.FILE, counts)
+    print(f"{received.week} 주 · 추가 상품 {len(found)}개, 이전 기록 {len(rows) - len(found)}개, 전세대출 답 {len(said)}개, "
+          f"답변 {sum(c.total for c in counts)}개 중 월세를 말한 답 {sum(c.rent for c in counts)}개")
     return 0
 
 

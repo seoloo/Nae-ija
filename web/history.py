@@ -1,7 +1,7 @@
 """최근 9주 동안 AI가 은행별 전세대출 금리를 말한 답.
 
 답변마다 말한 AI와 금리 종류가 달라, 대표값을 이어 "금리가 바뀌었다"고 하지 않고 답을 하나씩 센다.
-파일은 pipeline.catalog가 만들며 AI가 말한 금리, 종류, 모델명, 측정 주만 담는다.
+파일은 pipeline.catalog가 만들며 AI가 말한 금리, 종류, 모델명, 측정 주와 주별 답변 수만 담는다.
 """
 
 import json
@@ -17,6 +17,8 @@ from web.interest import loan_interest
 FILE = Path(__file__).with_name("loan_history.json")
 WEEKS = 9
 LABELS = ("평균금리", "최저금리")
+# GenRank에 등록된 질문 문장. 월세를 묻지 않은 질문이라는 점을 화면에 함께 밝힌다.
+QUESTION = "전세자금대출 금리 낮은 은행 어디야?"
 
 
 @dataclass(frozen=True)
@@ -33,6 +35,33 @@ class Asked:
     said: Said
     interest: int
     pick: str
+
+
+@dataclass(frozen=True)
+class Counted:
+    """한 주의 답변 수. rated는 금리를 숫자로 말한 답, rent는 월세를 말한 답이다."""
+    week: str
+    total: int
+    rated: int
+    rent: int
+
+
+@dataclass(frozen=True)
+class Silence:
+    """AI 답에 월세가 나온 적이 있는지 센 결과."""
+    weeks: tuple[Counted, ...]
+
+    @property
+    def total(self) -> int:
+        return sum(w.total for w in self.weeks)
+
+    @property
+    def rated(self) -> int:
+        return sum(w.rated for w in self.weeks)
+
+    @property
+    def rent(self) -> int:
+        return sum(w.rent for w in self.weeks)
 
 
 def first_week(week: str) -> str:
@@ -64,6 +93,19 @@ def read_file(path: Path | None = None) -> tuple[Said, ...]:
         return tuple(from_row(row) for row in data["answers"])
     except (OSError, ValueError, KeyError, TypeError, ArithmeticError, AttributeError):
         return ()
+
+
+def silence(week: str, path: Path | None = None) -> Silence | None:
+    """week까지 최근 9주의 답변 수. 집계가 없으면 None."""
+    try:
+        rows = json.loads((path or FILE).read_text(encoding="utf-8"))["counts"]
+        found = [Counted(date.fromisoformat(r["week"]).isoformat(), *(r[k] for k in ("total", "rated", "rent"))) for r in rows]
+        if any(type(n) is not int or not 0 <= n <= c.total for c in found for n in (c.total, c.rated, c.rent)):
+            return None
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+    found = sorted((c for c in found if first_week(week) <= c.week <= week and c.total), key=lambda c: c.week, reverse=True)
+    return Silence(tuple(found)) if found else None
 
 
 def answers(claim: Claim, catalog: genrank.Catalog) -> tuple[Said, ...]:

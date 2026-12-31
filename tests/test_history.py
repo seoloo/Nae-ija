@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from pipeline import history as pipe
 from web import fss, genrank, history
-from web.app import app
+from web.app import app, engraved
 from web.claims import BY_KEY
 from web.fss import Disclosure, Listing
 
@@ -102,6 +102,59 @@ def test_home_starts_with_the_bank_whose_answers_split_most_evenly(monkeypatch):
     assert 'data-path="/jeonse/hana/' in text and "공시를 불러오지 못했습니다" in text and "AI 답이 반반입니다" in text
 
 
+COUNTS = [history.Counted("2026-12-20", 6, 6, 0), history.Counted("2026-12-27", 6, 5, 0), history.Counted("2026-10-25", 8, 8, 3)]
+
+
+def test_answers_that_mention_rent_are_counted_in_the_body_only():
+    loan = "농협은행 전세대출 최저금리 3.65%, 네이버페이 전월세대출 비교, 청년맞춤형 전월세보증금 대출, 전/월세자금보증"
+    links = "전세대출은 은행마다 다릅니다. [2027 전세·월세 전망](https://example.com)\n\n### References\n[0] 월세 3.10%"
+    said = [("가", loan), ("나", links), ("다", "금리가 4.2%이면 월세보다 이자가 덜 듭니다."), ("라", "[1] 월세 전망\n월세와 비교해 보세요.")]
+    assert pipe.count(said, "2026-12-27") == history.Counted("2026-12-27", 4, 2, 2)
+
+
+def test_first_screen_says_how_many_answers_left_rent_out():
+    pipe.write(SAID, history.FILE, COUNTS)
+    silence = history.silence("2026-12-27")
+    # 9주보다 오래된 주는 세지 않는다.
+    assert (silence.total, silence.rated, silence.rent, len(silence.weeks)) == (12, 11, 0, 2)
+    text = client.get("/").text
+    assert "AI 답 12개, 월세 비교는 0개" in text.split("<h1>")[1].split("</h1>")[0]
+    part = text.split('id="silence"')[1].split("</section>")[0]
+    assert "2주 동안 월세와 비교한 답은 없었습니다" in part and history.QUESTION in part and NONGHYUP.source in part
+    assert part.count("<i></i>") == 12 and "월세를 말한 답은 0개" in part
+
+
+def test_an_answer_that_mentions_rent_changes_the_sentence():
+    pipe.write(SAID, history.FILE, [history.Counted("2026-12-27", 6, 5, 1)])
+    text = client.get("/").text
+    assert "월세를 말한 답 1개" in text.split("<h1>")[1].split("</h1>")[0] and "월세와 비교한 답" not in text
+    assert "월세를 말한 답은 1개입니다" in text and "없었습니다" not in text.split('id="silence"')[1].split("</section>")[0]
+
+
+@pytest.mark.parametrize("counts", ["[]", '[{"week": "2026-12-27", "total": 2, "rated": 3, "rent": 0}]', '[{"week": "x"}]', '[{"week": "2026-12-27", "total": "6", "rated": 1, "rent": 0}]', "1"])
+def test_missing_or_broken_counts_keep_the_page(counts):
+    history.FILE.write_text(f'{{"answers": [], "counts": {counts}}}', encoding="utf-8")
+    assert history.silence("2026-12-27") is None
+    text = client.get("/").text
+    assert 'id="silence"' not in text and "AI가 말한 금리로 정해도 될까?</h1>" in text
+
+
+def test_rent_is_written_on_the_contract_and_belongs_to_the_form():
+    pipe.write(SAID, history.FILE)
+    text = client.get("/jeonse/nonghyup/200000000/700000").text
+    row = text.split('id="coin-row"')[1].split('data-row="fss"')[0]
+    assert text.count('name="rent"') == 1 and 'form="rent-form"' in row and 'value="700,000"' in row and ">70만</text>" in row
+    assert '<details class="input-area rent-terms">' in text and 'id="rent-form"' in text
+    wrong = client.get("/jeonse", params={"bank": "nonghyup", "loan": "200000000", "rent": "abc"})
+    assert wrong.status_code == 422 and 'value="abc"' in wrong.text and '<details class="input-area rent-terms" open>' in wrong.text
+
+
+@pytest.mark.parametrize("rent,text", [(1, "1원"), (9_999, "9,999원"), (10_000, "1만"), (700_000, "70만"), (723_000, "72.3만"), (521_667, "521,667"),
+                                       (40_000_000, "4,000만"), (100_000_000, "1억")])
+def test_rent_engraved_on_the_coin(rent, text):
+    assert engraved(rent) == text
+
+
 def test_mixed_rate_note_only_when_kinds_differ():
     pipe.write([SAID[0], SAID[2]], history.FILE)
     text = client.get("/").text
@@ -132,6 +185,7 @@ def test_check_day_is_the_monday_after_the_next_measurement():
 
 def test_repository_file_is_readable_and_keeps_only_ai_claims():
     rows = history.read_file(history.Path(history.__file__).with_name("loan_history.json"))
+    assert history.silence(rows[-1].week, history.Path(history.__file__).with_name("loan_history.json")).total > 50
     assert len(rows) > 50 and {tuple(history.to_row(r)) for r in rows} == {("week", "company", "model", "rate", "label")}
 
 

@@ -4,6 +4,7 @@ pipeline.catalog가 함께 실행한다. 답변 원문은 메모리에서만 읽
 """
 
 import json
+import re
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -12,7 +13,7 @@ import httpx
 from web import genrank, paste
 from web.claims import CLAIMS
 from web.fss import Listing
-from web.history import WEEKS, Said, to_row
+from web.history import WEEKS, Counted, Said, to_row
 
 API = f"https://www.genrank.com/api/v2/questions/{genrank.LOAN}/results"
 
@@ -59,7 +60,24 @@ def read(answers: list[tuple[str, str]], listing: Listing, week: str) -> list[Sa
     return found
 
 
-def write(rows: list[Said], path: Path):
+# 참고 자료 목록과 링크 제목은 답변 본문이 아니고, "전월세보증금 대출"은 대출 상품 이름이다.
+_NOT_BODY = re.compile(r"\n#+\s*(References|참고 자료|출처)\b.*|\n\[\d+\]\s[^\n]*|\[[^\]]*\]\([^)]*\)", re.S)
+_LOAN_NAME = re.compile(r"전\s*(세\s*)?[·/,]?\s*월세\s*(보증금|자금|대출)")
+_RATE = re.compile(r"\d\.\d+\s*%")
+
+
+def body(text: str) -> str:
+    return _LOAN_NAME.sub("", _NOT_BODY.sub("", text))
+
+
+def count(answers: list[tuple[str, str]], week: str) -> Counted:
+    """본문에 월세가 한 번이라도 나오면 비교하지 않았어도 월세를 말한 답으로 센다."""
+    texts = [body(text) for _, text in answers]
+    return Counted(week, len(texts), sum(bool(_RATE.search(t)) for t in texts), sum("월세" in t for t in texts))
+
+
+def write(rows: list[Said], path: Path, counts: list[Counted] = ()):
     lines = ",\n".join("  " + json.dumps(to_row(row), ensure_ascii=False)
                        for row in sorted(rows, key=lambda s: (s.week, s.company, s.model)))
-    path.write_text(f'{{"answers": [\n{lines}\n]}}\n', encoding="utf-8", newline="\n")
+    weeks = ",\n".join("  " + json.dumps(vars(c)) for c in sorted(counts, key=lambda c: c.week))
+    path.write_text(f'{{"answers": [\n{lines}\n],\n"counts": [\n{weeks}\n]}}\n', encoding="utf-8", newline="\n")

@@ -13,30 +13,34 @@
           <svg class="stamp" viewBox="0 0 24 44"><path class="stamp-shade" d="M15 4c5 0 8 3.4 8 8.2 0 3.6-2.2 5.6-2.2 9.3V32h1.7v12.5c-4 1.3-11 1.3-15 0z" fill="#3a2a1a" opacity=".18"/><path d="M12 1c5 0 8 3.4 8 8.2 0 3.6-2.2 5.6-2.2 9.3V30H6.2V18.5C6.2 14.8 4 12.8 4 9.2 4 4.4 7 1 12 1z" fill="#9a6435"/><path d="M9 4.5c-1.7.9-2.5 2.6-2.3 5 .3 3 2 5 2 9V30H11V18c0-4-1.9-6-2.2-8.8-.2-1.9.2-3.5 1.2-4.9z" fill="#c08a55"/><path d="M4.5 29h15v9h-15z" fill="#7a4a24"/><path d="M4.5 38h15v3.5c-4 1.3-11 1.3-15 0z" fill="#b92d1c"/></svg>
         </span>
       </button>{% endmacro %}
-{% macro coin_face(side, text) %}<svg class="coin-face coin-{{ side }}" viewBox="0 0 120 120"><circle cx="60" cy="60" r="59" fill="{{ "#aeb0aa" if side == "jeonse" else "#c39a45" }}"/><circle cx="60" cy="60" r="55.5" fill="{{ "#d9dbd5" if side == "jeonse" else "#e6c06a" }}"/><circle cx="60" cy="60" r="49.5" fill="none" stroke="{{ "#7d807a" if side == "jeonse" else "#8f6b22" }}" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="0 7.776"/><circle cx="60" cy="60" r="43" fill="{{ "#b98d35" if side == "jeonse" else "#9fa29b" }}"/><circle cx="60" cy="61" r="41.5" fill="{{ "#e9c673" if side == "jeonse" else "#dfe1dc" }}"/>{% if side == "jeonse" %}<path d="M42 41 60 27l18 14M47 40v7h26v-7" fill="none" stroke="#7a5814" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>{% else %}<path d="M44 31h32v16H44zM44 37h32M52 27v6M68 27v6" fill="none" stroke="#50544e" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>{% endif %}<text x="60" y="76" text-anchor="middle" fill="{{ "#4d370a" if side == "jeonse" else "#30342f" }}">{{ text }}</text></svg>{% endmacro %}
+{% macro coin_face(side, rent=0) %}<svg class="coin-face coin-{{ side }}" viewBox="0 0 120 120"><circle cx="60" cy="60" r="59" fill="{{ "#aeb0aa" if side == "jeonse" else "#c39a45" }}"/><circle cx="60" cy="60" r="55.5" fill="{{ "#d9dbd5" if side == "jeonse" else "#e6c06a" }}"/><circle cx="60" cy="60" r="49.5" fill="none" stroke="{{ "#7d807a" if side == "jeonse" else "#8f6b22" }}" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="0 7.776"/><circle cx="60" cy="60" r="43" fill="{{ "#b98d35" if side == "jeonse" else "#9fa29b" }}"/><circle cx="60" cy="61" r="41.5" fill="{{ "#e9c673" if side == "jeonse" else "#dfe1dc" }}"/>{% if side == "jeonse" %}<path d="M42 41 60 27l18 14M47 40v7h26v-7" fill="none" stroke="#7a5814" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><text class="coin-name" x="60" y="76" text-anchor="middle" fill="#4d370a">전세</text>{% else %}<text class="coin-side" x="60" y="42" text-anchor="middle" fill="#50544e">월세</text><path class="coin-blank" d="M36 67h48" fill="none" stroke="#8b8e87" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="1 6"/><text class="coin-rent" id="coin-rent" data-long="{{ (rent | engraved) | length }}" x="60" y="73" text-anchor="middle" fill="#30342f">{{ rent | engraved }}</text>{% endif %}</svg>{% endmacro %}
+{% macro rent_field() %}<div class="pay pay-wolse pay-mine"><label for="rent">내 월세</label>
+        <span class="amount-field"><input name="rent" id="rent" form="rent-form" inputmode="numeric" enterkeyhint="go" autocomplete="off" value="{{ typed[1] }}" required aria-describedby="rent-help{% if error %} amount-error{% endif %}"><span>원</span></span></div>{% endmacro %}
 {% block title %}{% if home %}전세일까 월세일까, AI가 말한 금리로 정해도 될까? | 내 이자{% else %}{{ claim.bank }} 전세대출 {{ c.loan | kwon }}, 월세 {{ c.rent | kwon }}과 비교 | 내 이자{% endif %}{% endblock %}
-{% block description %}{% if home %}실제 AI 답변을 동전처럼 던져 전세와 월세 중 덜 드는 쪽을 확인하고, 금융감독원 공시 금리와 은행에서 들은 내 금리로 다시 비교합니다.{% else %}AI가 말한 {{ claim.title }} {{ label }} {{ claim.rate | rate }}와 금융감독원 공시 금리로 {{ c.loan | kwon }}의 매달 이자를 계산해 월세 {{ c.rent | kwon }}과 비교합니다.{% endif %}{% endblock %}
+{% block description %}{% if home %}{% if silence %}전세대출 금리를 물은 AI 답 {{ silence.total }}개 중 월세{% if silence.rent %}를 말한 답은 {{ silence.rent }}개입니다{% else %}와 비교한 답은 0개입니다{% endif %}. {% endif %}내 월세를 새긴 동전을 던져 전세와 월세 중 덜 드는 쪽을 확인하고, 금융감독원 공시와 은행에서 들은 내 금리로 다시 비교합니다.{% else %}AI가 말한 {{ claim.title }} {{ label }} {{ claim.rate | rate }}와 금융감독원 공시 금리로 {{ c.loan | kwon }}의 매달 이자를 계산해 월세 {{ c.rent | kwon }}과 비교합니다.{% endif %}{% endblock %}
 {% block image_alt %}{{ claim.title }} {{ c.loan | kwon }}, AI가 말한 금리로 매달 내는 이자 {{ c.ai | won }} | 내 이자{% endblock %}
 {% block body_class %}cash-fan rent-page{% endblock %}
 {% block extra_head %}
 <link rel="stylesheet" href="/static/fan.css">
 <link rel="stylesheet" href="/static/rent.css">
+<link rel="stylesheet" href="/static/rent-phone.css" media="(max-width: 800px)">
 <script src="/static/rent.js" defer></script>
 <script src="/static/saved.js" defer></script>
 {% endblock %}
 {% block main %}
 <div class="fan-intro">
-  <h1>전세일까 월세일까,<br class="mobile-break"> AI가 말한 금리로 정해도 될까?</h1>
-  {% if home %}<p class="moment">집 계약 전, 실제 AI 답변을 동전처럼 던져 월세와 비교하세요.</p>{% endif %}
+  <h1>{% if silence %}AI 답 {{ silence.total }}개, {% if silence.rent %}월세를 말한 답 {{ silence.rent }}개{% else %}월세 비교는 0개{% endif %}<br>내 월세를 새겨 던져 보세요{% else %}전세일까 월세일까,<br class="mobile-break"> AI가 말한 금리로 정해도 될까?{% endif %}</h1>
+  <p class="moment">집 계약 전, AI가 말한 전세대출 금리와 내 월세를 비교합니다.</p>
   {% if catalog.origin == "manual" %}<p>이전 AI 기록으로 비교 중 · {{ week }} 주</p>
   {% elif claim.origin == "manual" or claim.week != catalog.week %}<p>이번 주 답변에서는 확인되지 않아 {{ week }} 주 기록을 보여 줍니다</p>
   {% elif catalog.stale %}<p>새 AI 답변을 받지 못해 {{ week }} 주 답변으로 비교합니다</p>{% endif %}
 </div>
 
 {% if state %}<p class="state-note">{{ {"empty": "공시에 상품이 없을 때", "slow": "공시 응답이 늦을 때", "error": "공시를 불러오지 못했을 때", "old": "새 AI 답변을 받지 못했을 때"}[state] }} 나오는 화면의 예시입니다. <a href="/">실제 화면 보기</a></p>{% endif %}
-<section class="input-area" aria-label="내 조건 넣기">
-  {% if error %}<p class="errors" role="alert" id="amount-error">{{ error }}</p>{% endif %}
-  <form action="/jeonse" method="get" class="input-form rent-form">
+{% if error %}<p class="errors" role="alert" id="amount-error">{{ error }}</p>{% endif %}
+<details class="input-area rent-terms"{% if error or state == "slow" %} open{% endif %}>
+  <summary><span><b>{{ claim.bank }}</b>에서 <b>{{ c.loan | kwon }}</b> 대출</span> <span class="terms-open">은행·금액 바꾸기</span></summary>
+  <form action="/jeonse" method="get" class="input-form rent-form" id="rent-form">
     <label>전세대출 은행
       <select name="bank" autocomplete="off">
         {% for item in loans %}<option value="{{ item.slug }}"{% if item == claim %} selected{% endif %}>{{ item.bank }}{% if catalog.origin != "manual" and item.origin != catalog.origin %} (이전 기록){% endif %}</option>{% endfor %}
@@ -45,19 +49,17 @@
     <label><span>전세대출 금액</span>
       <span class="amount-field"><input name="loan" id="loan" inputmode="numeric" value="{{ typed[0] }}" required{% if error %} aria-describedby="amount-error"{% endif %}><span>원</span></span>
     </label>
-    <label><span>매달 월세</span>
-      <span class="amount-field"><input name="rent" id="rent" inputmode="numeric" value="{{ typed[1] }}" required{% if error %} aria-describedby="amount-error"{% endif %}><span>원</span></span>
-    </label>
     <button type="submit">비교하기</button>
     <p class="slow-note" id="slow-note" role="status"{% if state != "slow" %} hidden{% endif %}>공시 응답이 늦어지고 있습니다. 6초 안에 응답이 없으면 AI 금리로 계산한 결과만 표시합니다.</p>
   </form>
-</section>
+</details>
 
 <section class="contract-story" id="story" data-state="{{ ('flipped' if tally.split else 'agreed') if asked else 'unchecked' if not found else 'flipped' if c.flipped else 'agreed' }}" aria-label="전세와 월세 비교">
+  {% if asked and next_check %}<p class="visit-note" id="visit-note"><i class="mini-coin" aria-hidden="true"></i><span id="visit-text">매주 새 AI 답이 동전으로 추가됩니다. 다음 동전 <b>{{ next_check.month }}월 {{ next_check.day }}일</b></span></p>{% endif %}
   <div class="answer" id="answer" aria-live="polite" aria-atomic="true">
     {% if asked %}
     <p class="answer-title" id="answer-title">{{ tally.title }}</p>
-    <p class="answer-text" id="answer-text"><span>{{ claim.bank }} 답변 {{ tally.total }}개</span> <span>전세 <b data-count="jeonse">{{ tally.jeonse }}</b> · 월세 <b data-count="wolse">{{ tally.wolse }}</b><span data-same{% if not tally.same %} hidden{% endif %}> · 같음 <b data-count="same">{{ tally.same }}</b></span></span></p>
+    <p class="answer-text" id="answer-text"><span>답변 {{ tally.total }}개</span> <span>전세 <b data-count="jeonse">{{ tally.jeonse }}</b> · 월세 <b data-count="wolse">{{ tally.wolse }}</b><span data-same{% if not tally.same %} hidden{% endif %}> · 같음 <b data-count="same">{{ tally.same }}</b></span></span></p>
     {% elif not found %}
     <p class="answer-title">AI 금리로만 계산했습니다</p>
     <p class="answer-text"><span>매달 덜 드는 쪽</span> <span>AI <b data-pick-of="ai">{{ names.get(c.ai_pick, "차이 없음") }}</b></span></p>
@@ -78,23 +80,23 @@
     </div>
     {% if asked %}
     <div class="contract-row coin-row" id="coin-row" data-pick="{{ first.pick }}">
-      <p class="row-label"><a href="{{ claim.source }}" id="coin-source"><span id="coin-said">AI가 말한 {{ first.said.label }} <strong>{{ first.said.rate | rate }}</strong></span> <small id="coin-week">{{ first.said.model }}, {{ first.said.week[5:7] | int }}월 {{ first.said.week[8:] | int }}일 주</small></a></p>
+      <p class="row-label"><a href="{{ claim.source }}" id="coin-source"><span id="coin-said">GenRank AI 답 {{ first.said.label }} <strong>{{ first.said.rate | rate }}</strong></span> <small id="coin-week">{{ first.said.model }}, {{ first.said.week[5:7] | int }}월 {{ first.said.week[8:] | int }}일 주</small></a></p>
       <div class="coin-stage" aria-hidden="true">
         <span class="coin-spot">전세</span><span class="coin-spot">월세</span>
         <span class="coin-shadow"></span>
-        <span class="coin" id="coin"><span class="coin-body">{{ coin_face("jeonse", "전세") }}<i></i><i></i><i></i><i></i><i></i>{{ coin_face("wolse", "월세") }}</span></span>
+        <span class="coin" id="coin"><span class="coin-body">{{ coin_face("jeonse") }}<i></i><i></i><i></i><i></i><i></i>{{ coin_face("wolse", c.rent) }}</span></span>
       </div>
-      <p class="pay pay-jeonse" id="coin-pay">{{ first.interest | won }}</p>
-      <p class="pay pay-wolse" data-rent>{{ c.rent | won }}</p>
+      <p class="pay pay-jeonse"><small>이 답의 이자</small><span id="coin-pay">{{ first.interest | won }}</span></p>
+      {{ rent_field() }}
       <div class="coin-piles" aria-hidden="true">
         {% for side in ("jeonse", "wolse") %}<p class="coin-pile" data-side="{{ side }}">{% for item in asked if item.pick == side %}<i></i>{% endfor %}</p>{% endfor %}
       </div>
     </div>
     {% else %}
     <div class="contract-row" data-row="ai" data-pick="{{ c.ai_pick }}">
-      <p class="row-label"><a href="{{ claim.source }}" aria-label="{{ ai_label }} {{ claim.rate | rate }}, GenRank {{ week }} 주 질문 보기">{{ ai_label }} <strong>{{ claim.rate | rate }}</strong> <small>GenRank {{ week }} 주</small></a></p>
+      <p class="row-label"><a href="{{ claim.source }}" aria-label="{{ ai_label }} {{ claim.rate | rate }}, GenRank {{ week }} 주 질문 보기">GenRank AI 답 {{ label }} <strong>{{ claim.rate | rate }}</strong> <small>{{ week }} 주</small></a></p>
       <p class="pay pay-jeonse">{{ c.ai | won }}</p>
-      <p class="pay pay-wolse" data-rent>{{ c.rent | won }}</p>
+      {{ rent_field() }}
       <span class="seal seal-ai" aria-hidden="true"><span>AI</span><small>선택</small></span>
     </div>
     {% endif %}
@@ -114,6 +116,8 @@
     </div>
   </div>
 
+  <p class="rent-help" id="rent-help" role="status">{% if asked %}월세를 고치면 동전 뒷면에 새겨집니다.{% else %}월세를 고치면 다시 비교합니다.{% endif %}</p>
+  <noscript><p class="rent-go"><button type="submit" form="rent-form">이 월세로 비교하기</button></p></noscript>
   {% if asked %}
   <div class="toss" id="toss" hidden>
     <button type="button" class="primary" id="toss-one">동전 던지기 <span id="toss-count"></span></button>
@@ -140,12 +144,27 @@
   <div class="source-caption" role="group" aria-label="AI 금리 출처">
     <a href="{{ claim.source }}">GenRank 질문 보기 · <span class="when">{{ week }} 주</span></a>
     {% if claim.brand %}<a href="{{ claim.brand }}">GenRank {{ claim.bank }}</a>{% endif %}
-    <p class="claim-origin">{% if claim.origin == "api" %}GenRank API 응답{% if catalog.stale %} · 갱신 전{% endif %}{% else %}이전 기록{% endif %}{% if next_check %} · 다음 {{ "동전" if asked else "AI 답변" }} {{ next_check.month }}월 {{ next_check.day }}일 월요일{% endif %}</p>
+    <p class="claim-origin">{% if claim.origin == "api" %}GenRank API 응답{% if catalog.stale %} · 갱신 전{% endif %}{% else %}이전 기록{% endif %}{% if next_check %} · 다음 AI 답변 {{ next_check.month }}월 {{ next_check.day }}일 월요일{% endif %}</p>
   </div>
   {% if not found %}
     <p class="notice" role="status"><strong>{{ "공시를 불러오지 못했습니다" if failed else "공시에서 확인 안 됨" }}</strong> · {% if failed %}잠시 뒤 다시 확인해 주세요. <a href="{{ path }}">다시 확인</a>{% else %}이 은행의 만기일시상환 평균금리가 공시에 없습니다.{% endif %}</p>
   {% endif %}
 </section>
+
+{% if silence %}
+<section class="silence" id="silence" aria-labelledby="silence-heading">
+  <h2 id="silence-heading">{% if silence.rent %}{{ silence.weeks | length }}주 동안 월세를 말한 답은 {{ silence.rent }}개입니다{% else %}{{ silence.weeks | length }}주 동안 월세와 비교한 답은 없었습니다{% endif %}</h2>
+  <p>GenRank 질문 "{{ question }}"의 AI 답 {{ silence.total }}개를 셌습니다. 금리를 숫자로 말한 답은 {{ silence.rated }}개, 월세를 말한 답은 {{ silence.rent }}개입니다. {% if not silence.rent %}질문이 월세를 묻지 않아 답에도 월세가 없었습니다. {% endif %}금리만으로는 전세와 월세 중 덜 드는 쪽을 알 수 없습니다.</p>
+  <ol class="silence-weeks">
+  {% for w in silence.weeks | reverse %}
+    <li><span class="when">{{ w.week[5:7] | int }}월 {{ w.week[8:] | int }}일</span><span class="blank-coins" aria-hidden="true">{% for n in range(w.total) %}<i{% if n < w.rent %} class="is-said"{% endif %}></i>{% endfor %}</span><span class="sr-only">답변 {{ w.total }}개, 월세를 말한 답 {{ w.rent }}개</span></li>
+  {% endfor %}
+    <li class="silence-mine"><span>내 동전</span><span class="my-coin" data-engraved>{{ c.rent | engraved }}</span></li>
+  </ol>
+  <p class="small">빈 동전 하나가 AI 답 하나입니다. 대출 상품 이름에 들어간 "전월세"와 참고 자료 제목은 세지 않았습니다.</p>
+  <p class="links"><a href="{{ claim.source }}">GenRank 질문 보기 · {{ silence.weeks[0].week }} 주까지</a></p>
+</section>
+{% endif %}
 
 {% if finding and finding.short %}
 <p class="finding-short"><a href="#week-finding"><span class="finding-kicker">{{ "이번 주 결과" if catalog.origin == "api" and not catalog.stale else "이전 측정 결과" }}</span> <strong>{{ finding.short }}</strong></a> <a class="finding-source" href="{{ claim.source }}">GenRank 질문 보기</a></p>
@@ -309,7 +328,7 @@
   <h2>계산 방법</h2>
   <p>전세는 이자만 내다가 만기에 원금을 갚는 만기일시상환 대출의 한 달 이자입니다. 월세 보증금은 대출 없이 낸다고 가정합니다. 보증료, 관리비, 세액공제, 이사비는 제외했습니다.</p>
   <p>최저금리와 평균금리는 종류가 다릅니다. 공시 평균금리는 공시 직전 달에 새로 나간 대출의 평균이고, 상품이 여럿이면 그중 가장 낮은 값을 씁니다. 실제 금리는 소득과 신용에 따라 다릅니다.</p>
-  <p>공시 금리는 저장하지 않고 화면을 열 때마다 <a href="https://finlife.fss.or.kr/">금융감독원 금융상품한눈에</a>에서 가져옵니다.{% if asked %} 마지막으로 던진 AI 답변의 측정 주는 이 기기에만 저장해 새 답변을 알리는 데 씁니다.{% endif %}</p>
+  <p>공시 금리는 저장하지 않고 화면을 열 때마다 <a href="https://finlife.fss.or.kr/">금융감독원 금융상품한눈에</a>에서 가져옵니다.{% if asked %} 마지막으로 던진 AI 답변의 측정 주와 넣은 은행, 대출금, 월세는 이 기기에만 저장해 다음 방문 때 씁니다.{% endif %}</p>
 </section>
 
 <dialog id="contract-dialog" aria-labelledby="contract-heading">

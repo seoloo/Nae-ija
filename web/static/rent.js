@@ -11,6 +11,12 @@ function koreanUnits(man) {
   const eok = Math.floor(man / 10000), rest = man % 10000;
   return [eok && eok.toLocaleString("ko-KR") + "억", rest && rest.toLocaleString("ko-KR") + "만"].filter(Boolean).join(" ") + " 원";
 }
+// 동전 뒷면에 새기는 월세. app.py의 engraved()와 같다.
+function engraved(n) {
+  if (n < 10000) return won(n);
+  if (n % 1e8 === 0) return n / 1e8 + "억";
+  return n % 1000 ? n.toLocaleString("ko-KR") : Math.floor(n / 10000).toLocaleString("ko-KR") + (n % 10000 ? "." + n % 10000 / 1000 : "") + "만";
+}
 const pick = interest => interest === data.rent ? "same" : interest < data.rent ? "jeonse" : "wolse";
 // 매달 이자가 월세와 같아지는 금리. 서버의 반올림(소수 둘째 자리)과 같다.
 const evenRate = () => (Math.round(data.rent * 120000 / data.loan) / 100).toFixed(2);
@@ -60,6 +66,9 @@ function draw() {
     placeSeal($('[data-row="ai"]'), ai);
   }
   document.querySelectorAll("[data-rent]").forEach(node => { node.textContent = won(data.rent); });
+  document.querySelectorAll("[data-engraved]").forEach(node => { node.textContent = engraved(data.rent); });
+  if (!editing) $("#rent").value = data.rent.toLocaleString("ko-KR");
+  engrave(data.rent);
   $("#rent-now").textContent = "월세 " + kwon(data.rent);
   $("#even-rate").textContent = rateText(evenRate());
   $("#my-rate").placeholder = evenRate();
@@ -72,10 +81,65 @@ function draw() {
 }
 
 // 동전 하나는 GenRank에 있는 AI 답변 하나다. 결과를 만들어 내지 않고 최근 답부터 차례로 던진다.
-let tossed = 1, tossing = 0, queue = 0, mine = null;
+let tossed = 1, tossing = 0, queue = 0, mine = null, editing = false, restart = false;
 const coin = $("#coin"), coinRow = $("#coin-row"), toss = $("#toss");
 const day = iso => `${Number(iso.slice(5, 7))}월 ${Number(iso.slice(8))}일`;
 const current = () => coins[tossed - 1];
+const rentField = $("#rent"), rentHelp = $("#rent-help"), HELP = rentHelp.textContent;
+
+// AI 답에 없던 월세를 동전의 빈 뒷면에 새긴다. 월세를 고치는 동안 동전은 두 계약서 사이에서 뒷면을 보인다.
+function engrave(n) {
+  const text = $("#coin-rent");
+  if (!text) return;
+  coin.classList.toggle("is-blank", !n);
+  if (!n) return;
+  text.textContent = engraved(n);
+  text.dataset.long = text.textContent.length;
+}
+function typedRent() {
+  const value = rentField.value.replace(/[,\s원]/g, "");
+  return /^\d{1,9}$/.test(value) && Number(value) >= 1 && Number(value) <= data.rentMax ? Number(value) : null;
+}
+function startEngraving() {
+  editing = true;
+  if (coinRow && !coinRow.classList.contains("is-engraving")) {
+    [coin, coin.querySelector(".coin-body"), $(".coin-shadow")].forEach(node => node.getAnimations().forEach(animation => animation.cancel()));
+    coinRow.classList.add("is-engraving");
+    $("#toss-one").firstChild.textContent = "새겨서 던지기 ";
+    $("#toss-count").textContent = "";
+  }
+  engrave(typedRent());
+}
+// 새긴 월세로 다시 비교한다. 잘못 적었으면 이전 결과를 그대로 둔다.
+function finishEngraving() {
+  if (!editing) return true;
+  const value = typedRent();
+  rentField.setAttribute("aria-invalid", String(value === null));
+  rentHelp.textContent = value === null ? data.rentError : HELP;
+  rentHelp.classList.toggle("is-error", value === null);
+  if (value === null) return false;
+  editing = false;
+  if (coins.length) restart = true;
+  data.rent = value;
+  draw();
+  resetYears();
+  rentSettled();
+  return true;
+}
+function rentSettled() {
+  const path = data.base + data.rent;
+  shareButton.dataset.path = path;
+  try { localStorage.setItem(LAST, path); } catch { /* 저장 공간을 쓸 수 없다 */ }
+  document.dispatchEvent(new CustomEvent("rentchange", {detail: data.rent}));
+}
+rentField.addEventListener("input", startEngraving);
+rentField.addEventListener("blur", event => { if (event.relatedTarget !== $("#toss-one")) finishEngraving(); });
+$("#toss-one")?.addEventListener("blur", event => { if (event.relatedTarget !== rentField) finishEngraving(); });
+rentField.addEventListener("keydown", event => {
+  if (event.key !== "Enter" || event.isComposing) return;
+  event.preventDefault();
+  if (coins.length) throwOne(false); else finishEngraving();
+});
 
 function tally() {
   const count = {jeonse: 0, wolse: 0, same: 0};
@@ -102,7 +166,7 @@ function drawCoins() {
   $("#coin-reason").textContent = reason();
   if (!tossing) {
     // 월세를 움직여 답이 바뀌면 동전도 다른 계약서로 넘어간다.
-    if (coinRow.dataset.pick !== pick(current().interest)) fly(true);
+    if (coinRow.classList.contains("is-engraving") || coinRow.dataset.pick !== pick(current().interest)) fly(true);
     showCoin();
     drawPiles();
   }
@@ -111,7 +175,7 @@ function drawCoins() {
 function showCoin() {
   const item = current();
   coinRow.dataset.pick = pick(item.interest);
-  $("#coin-said").replaceChildren(`AI가 말한 ${item.label} `, Object.assign(document.createElement("strong"), {textContent: rateText(item.rate)}));
+  $("#coin-said").replaceChildren(`GenRank AI 답 ${item.label} `, Object.assign(document.createElement("strong"), {textContent: rateText(item.rate)}));
   $("#coin-week").textContent = `${item.model}, ${day(item.week)} 주`;
   $("#coin-pay").textContent = won(item.interest);
 }
@@ -129,6 +193,8 @@ function drawPiles() {
 // 손에서 튕겨 올라 여러 번 돈 뒤 답이 정한 계약서에 떨어진다.
 function fly(quick) {
   const before = coin.getBoundingClientRect();
+  const shown = coinRow.classList.contains("is-engraving") || coinRow.dataset.pick === "wolse" ? 180 : 0;
+  coinRow.classList.remove("is-engraving");
   const side = coinRow.dataset.pick = pick(current().interest);
   if (still.matches || !coin.animate) return Promise.resolve();
   const after = coin.getBoundingClientRect(), body = coin.querySelector(".coin-body"), shadow = $(".coin-shadow");
@@ -140,7 +206,7 @@ function fly(quick) {
   const at = (x, y, scale, offset, easing) => ({transform: `translate(${dx * x}px,${-height * y}px) scale(${scale})`, offset, easing});
   shadow.animate([{opacity: .5, transform: "scale(.9)"}, {opacity: .12, transform: "scale(.45)", offset: .4}, {opacity: .5, transform: "scale(1)", offset: .8}, {opacity: .5, transform: "none"}], options);
   body.animate([
-    {transform: `rotateX(${face - 360 * turns}deg)`, easing: "cubic-bezier(.3,.5,.6,.9)"},
+    {transform: `rotateX(${face - 360 * turns + (shown === face ? 0 : 180)}deg)`, easing: "cubic-bezier(.3,.5,.6,.9)"},
     {transform: `rotateX(${face}deg)`, offset: .8, easing: "ease-out"},
     {transform: `rotateX(${face + 16}deg) rotateY(9deg)`, offset: .87, easing: "ease-in-out"},
     {transform: `rotateX(${face - 7}deg) rotateY(-4deg)`, offset: .94, easing: "ease-in-out"},
@@ -155,15 +221,26 @@ function fly(quick) {
   ], options).finished.catch(() => {});
 }
 async function throwOne(quick) {
+  if (editing) {
+    // 새긴 동전은 손에 든 채로 바로 던진다.
+    const air = tossing;
+    tossing = 1;
+    const ready = finishEngraving();
+    tossing = air;
+    if (!ready) { rentField.focus(); return; }
+  }
   if (tossing) { queue = Math.min(queue + 1, coins.length); return; }
   if (mine) clearMine();
   tossing = 1;
   $("#coin-note").hidden = true;
-  if (tossed >= coins.length) tossed = 0;
+  if (restart || tossed >= coins.length) tossed = 0;
+  restart = false;
   tossed++;
+  $("#toss-one").firstChild.textContent = "동전 던지기 ";
   $("#toss-count").textContent = `${tossed}/${coins.length}`;
   await fly(quick);
   tossing = 0;
+  if (editing) { queue = 0; return; }
   if (!still.matches) navigator.vibrate?.(18);
   showCoin();
   drawPiles();
@@ -199,7 +276,7 @@ async function useMotion() {
 }
 
 // 마지막으로 던진 주를 이 기기에만 남겨, 다음에 열 때 새로 나온 답을 알린다. 공시 금리는 남기지 않는다.
-const SEEN = "nae-ija:coins:v1";
+const SEEN = "nae-ija:coins:v1", LAST = "nae-ija:last:v1";
 function seen() {
   try {
     const value = JSON.parse(localStorage.getItem(SEEN));
@@ -216,7 +293,18 @@ function welcomeBack() {
   if (!fresh.length) return;
   const count = {jeonse: 0, wolse: 0, same: 0};
   fresh.forEach(item => { count[pick(item.interest)]++; });
-  coinNote(`지난번에 던진 ${day(last)} 주 뒤로 새 동전 ${fresh.length}개: 전세 ${count.jeonse}, 월세 ${count.wolse}` + (count.same ? `, 같음 ${count.same}` : ""));
+  $("#visit-note")?.classList.add("is-new");
+  visitText().replaceChildren(Object.assign(document.createElement("b"), {textContent: `새 동전 ${fresh.length}개`}),
+    `, 전세 ${count.jeonse} · 월세 ${count.wolse}` + (count.same ? ` · 같음 ${count.same}` : "") + ` (${day(last)} 주 이후)`);
+}
+function visitText() { return $("#visit-text") ?? $("#coin-note"); }
+// 첫 화면에서만 지난번에 넣은 조건으로 돌아가는 링크를 보인다.
+function lastTerms() {
+  let last = null;
+  try { last = localStorage.getItem(LAST); } catch { return; }
+  const found = /^\/jeonse\/[a-z0-9-]{1,40}\/\d{1,11}\/(\d{1,9})$/.exec(last ?? "");
+  if (location.pathname !== "/" || !found || last === data.base + data.rent || !$("#visit-note")) return;
+  $("#visit-note").append(Object.assign(document.createElement("a"), {href: last, textContent: `지난번 월세 ${kwon(Number(found[1]))}`}));
 }
 
 // 은행에서 들은 금리를 넣으면 답이 하나로 정해진다. 서버의 loan_interest()와 같은 반올림(원 단위, 5부터 올림)을 정수로 한다.
@@ -491,11 +579,7 @@ if (toss) {
 $("#my-form").hidden = false;
 range.hidden = $("#rent-range-label").hidden = false;
 range.addEventListener("input", () => { data.rent = Number(range.value); draw(); resetYears(); });
-range.addEventListener("change", () => {
-  shareButton.dataset.path = data.base + data.rent;
-  $("#rent").value = data.rent.toLocaleString("ko-KR");
-  document.dispatchEvent(new CustomEvent("rentchange", {detail: data.rent}));
-});
+range.addEventListener("change", rentSettled);
 
 const form = $(".input-form"), submit = form.querySelector('[type="submit"]'), submitText = submit.textContent;
 const slowNote = $("#slow-note"), slowExample = !slowNote.hidden;
@@ -580,17 +664,23 @@ $("#calendar-form").addEventListener("submit", e => {
 });
 // 뒤로 가기로 돌아왔을 때 브라우저가 남긴 값과 화면을 맞춘다.
 draw();
+if (location.pathname.startsWith("/jeonse/")) rentSettled();
 if (toss) {
   welcomeBack();
-  // 화면을 열면 가장 최근 답을 한 번 던져 보인다.
+  lastTerms();
+  // 화면을 열면 빈 뒷면에 월세를 새기고 가장 최근 답을 한 번 던져 보인다.
   if (!still.matches && !document.hidden) {
     tossing = 1;
+    coinRow.classList.add("is-engraving");
+    coin.classList.add("is-blank");
+    setTimeout(() => { if (!editing) coin.classList.remove("is-blank"); }, 450);
     setTimeout(async () => {
-      await fly(false);
+      if (!editing) await fly(false);
       tossing = 0;
+      if (editing) return;
       showCoin();
       drawPiles();
       if (queue) { queue--; throwOne(queue > 0); }
-    }, 350);
+    }, 1150);
   }
 }
