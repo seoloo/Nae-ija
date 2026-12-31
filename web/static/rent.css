@@ -1,19 +1,21 @@
-/* 전세·월세 비교 — 두 종이 계약서, AI 답을 던지는 동전, 공시와 내 금리의 도장. */
+/* 전세·월세 비교. 두 종이 계약서 위에 동전, AI 답변 쪽지, 공시 도장이 차례로 놓인다. */
 .rent-page .fan-intro h1 { font-size: 36px; line-height: 1.28; }
 .rent-page .moment { font-size: 17px; }
-/* 은행과 대출금은 접어 두고, 월세는 월세 계약서 위에서 바로 고친다. */
+.play { display: grid; grid-template-columns: auto 250px 230px; justify-content: start; align-items: center; gap: 0 14px; margin-top: 16px; }
+.play > label { font-size: 17px; font-weight: 700; color: var(--ink); }
+.play .amount-field { position: relative; display: block; }
+.rent-page .play input { width: 100%; height: 54px; min-height: 54px; margin: 0; padding: 0 40px 0 12px; border: 2px solid var(--green); border-radius: 10px; background: var(--field); color: var(--ink); font-size: 26px; font-weight: 700; letter-spacing: -.04em; text-align: right; font-variant-numeric: tabular-nums; }
+.rent-page .play .amount-field > span { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 17px; }
+.play button { min-height: 54px; min-width: 190px; margin: 0; padding-inline: 24px; border-radius: 10px; font-size: 20px; }
+.play .rent-help { grid-column: 1 / -1; }
 .rent-terms summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; min-height: 44px; padding-inline: 2px; list-style: none; cursor: pointer; font-size: 17px; color: var(--ink); }
 .rent-terms summary::-webkit-details-marker { display: none; }
 .terms-open { color: var(--green); font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
 .rent-terms[open] .terms-open { visibility: hidden; }
 .rent-page .rent-form { grid-template-columns: minmax(0,1fr) minmax(0,1.1fr) auto; padding-bottom: 6px; }
-.rent-page .visit-note { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; margin: 0 0 8px; padding-bottom: 8px; border-bottom: 1px dashed #c4b99e; font-size: 14px; color: var(--muted); }
-.visit-note > span { flex: 1 1 0; min-width: 190px; }
-.visit-note b { color: var(--ink); white-space: nowrap; }
-.rent-go { margin-top: 10px; }
-.visit-note.is-new b { color: var(--loss); }
-.visit-note a { display: inline-flex; align-items: center; min-height: 44px; margin-block: -12px; margin-left: auto; font-weight: 700; }
-.mini-coin { flex: none; width: 18px; height: 18px; border: 3px solid #d3aa52; border-radius: 50%; background: #dfe1dc; box-shadow: 0 0 0 1px #8f6b22; }
+.rent-page .visit-note { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; margin: 0; font-size: 14px; color: var(--muted); }
+.visit-note.is-new span { color: var(--loss); font-weight: 700; }
+.visit-note a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
 .contract-story { --gutter: 20px; --seal-size: 56px; --paper-inset: 20px; margin-top: 16px !important; padding: 16px 28px 12px; border-radius: 22px; background: var(--cash-paper); }
 .answer { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 18px; }
 .rent-page .answer-title { font-size: 36px; font-weight: 700; line-height: 1.16; letter-spacing: -.055em; color: var(--green); }
@@ -22,7 +24,7 @@
 .answer-text b { color: var(--ink); font-size: 1.12em; font-weight: 700; white-space: nowrap; }
 [data-state=flipped] .answer-text b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .contracts { position: relative; display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); column-gap: var(--gutter); margin-top: 12px; isolation: isolate; }
-.sheet { grid-row: 1 / span 4; position: relative; min-width: 0; background: var(--field); border: 1px solid #b9ad92; border-radius: 2px; box-shadow: 0 4px 0 -1px #ded5c1, 0 7px 10px #4a3d2218; z-index: -1; }
+.sheet { grid-row: 1 / span 5; position: relative; min-width: 0; background: var(--field); border: 1px solid #b9ad92; border-radius: 2px; box-shadow: 0 4px 0 -1px #ded5c1, 0 7px 10px #4a3d2218; z-index: -1; }
 .sheet::before { content: ""; position: absolute; inset: 7px; border: 1px solid #dfd7c4; pointer-events: none; }
 .sheet::after { content: ""; position: absolute; top: -1px; right: -1px; width: 20px; height: 20px; border-left: 1px solid #c6baa1; border-bottom: 1px solid #c6baa1; background: #e5dcc8; clip-path: polygon(0 0,100% 100%,0 100%); }
 .sheet-jeonse { grid-column: 1; }
@@ -33,8 +35,8 @@
 .contract-head strong { display: block; font-size: 25px; font-weight: 700; letter-spacing: -.055em; color: var(--ink); line-height: 1.25; }
 .contract-head span { display: block; margin-top: 4px; color: var(--muted); font-size: 13px; }
 .contract-row[data-row=ai] { grid-row: 2; }
-.contract-row[data-row=fss] { grid-row: 3; }
-.contract-row[data-row=mine] { grid-row: 4; }
+.contract-row[data-row=fss] { grid-row: 4; }
+.contract-row[data-row=mine] { grid-row: 5; }
 .contract-row[hidden] { display: none; }
 .contract-row { padding-bottom: 9px; }
 .contract-row:last-child { padding-bottom: 18px; }
@@ -51,60 +53,61 @@
 .contract-row[data-pick=wolse] .seal { right: calc(var(--paper-inset) + 2px); }
 .contract-row[data-pick=same] .seal { visibility: hidden; opacity: 0; }
 .contract-row:last-child .seal { bottom: 23px; }
-/* 동전. 앞면은 전세, 뒷면은 월세이고 AI 답변 하나가 동전 하나다. */
+/* 점수. 공시 계산과 같은 횟수를 따로 센다. */
+.score { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 18px; }
+.rent-page .score-line { display: flex; align-items: baseline; gap: 12px; font-size: 22px; font-weight: 700; color: var(--ink); }
+.score-line b { font-size: 38px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.score-line i { font-style: normal; color: var(--muted); }
+.rent-page .score-text { font-size: 15px; color: var(--muted); }
+.rent-page .verdict { min-height: 1.5em; margin-top: 12px; font-size: 20px; font-weight: 700; line-height: 1.5; color: var(--ink); }
+[data-step=air] ~ .verdict, [data-step=air] .verdict { color: var(--muted); }
+.after { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin-top: 10px; }
+.after[hidden] { display: none; }
+.after .secondary { display: grid; place-items: center; min-height: 48px; margin: 0; padding: 0 8px; border: 1px solid var(--green); border-radius: 10px; background: var(--field); color: var(--green); font-size: 17px; font-weight: 700; text-align: center; text-decoration: none; }
+/* 동전. 앞면은 전세, 뒷면은 월세다. 던지기 전에는 두 계약서 사이에 있다. */
 .contract-row.coin-row { --coin: 112px; grid-row: 2; z-index: 3; }
 .coin-row .row-label { z-index: 2; }
+/* AI 답변은 전세와 월세 중 덜 드는 쪽 계약서에 쪽지로 붙는다. */
+.contract-row.said-row { grid-row: 3; }
+.rent-page .said { grid-column: 1; justify-self: center; display: grid; align-content: center; min-height: 56px; padding: 4px 16px; border: 1px solid #a9b39d; background: #e6ecdf; color: var(--ink); font-size: 14px; line-height: 1.35; text-align: center; transform: rotate(-1.2deg); box-shadow: 1px 3px 4px #4a3d2220; font-variant-numeric: tabular-nums; }
+.said strong { font-size: 21px; letter-spacing: -.045em; }
+[data-pick=wolse] > .said { grid-column: 2; transform: rotate(1.2deg); }
+[data-pick=same] > .said { grid-column: 1 / -1; transform: none; }
+[data-step=said] .said { animation: stick .32s cubic-bezier(.2,.8,.3,1); }
+[data-step=done] .seal-fss { animation: press .3s cubic-bezier(.3,0,.3,1); }
+@keyframes stick { from { transform: translateY(-16px) rotate(4deg); opacity: 0; } }
+@keyframes press { from { transform: rotate(-14deg) scale(1.7); opacity: 0; } 70% { transform: rotate(-7deg) scale(.93); opacity: 1; } }
+/* 결과는 던진 뒤에만 보인다. */
+.said-spot,.seal-spot { grid-row: 2; align-self: center; justify-self: center; height: 52px; border: 1.5px dashed #c9bfa8; border-radius: 3px; }
+.said-spot { grid-column: 1; width: min(82%,170px); }
+.said-spot + .said-spot { grid-column: 2; }
+.seal-spot { width: 52px; }
+.said-row .said { grid-row: 2; z-index: 1; }
+.seal-spot { display: none; }
+:is([data-step=ready],[data-step=air],[data-step=said]) .seal-spot { display: block; position: absolute; bottom: 12px; left: calc(25% - var(--gutter)/4 - 26px); }
+.seal-spot + .seal-spot { left: calc(75% + var(--gutter)/4 - 26px) !important; }
+:is([data-step=ready],[data-step=air]) .said,:is([data-step=ready],[data-step=air],[data-step=said]) [data-row=fss] :is(.pay,.seal) { visibility: hidden; animation: none; }
 .coin-stage { grid-column: 1 / -1; position: relative; height: calc(var(--coin) + 12px); }
 .coin-spot { position: absolute; top: 6px; left: calc(25% - var(--gutter)/4 - var(--coin)/2); display: grid; place-items: center; width: var(--coin); height: var(--coin); border: 1.5px dashed #c9bfa8; border-radius: 50%; color: #756c58; font-size: 17px; }
 .coin-spot + .coin-spot { left: calc(75% + var(--gutter)/4 - var(--coin)/2); }
 .coin,.coin-shadow { position: absolute; top: 6px; left: calc(25% - var(--gutter)/4 - var(--coin)/2); width: var(--coin); height: var(--coin); }
+[data-pick=none] > .coin-stage :is(.coin,.coin-shadow) { left: calc(50% - var(--coin)/2); }
 [data-pick=wolse] > .coin-stage :is(.coin,.coin-shadow) { left: calc(75% + var(--gutter)/4 - var(--coin)/2); }
-[data-pick=same] > .coin-stage :is(.coin,.coin-shadow) { left: calc(50% - var(--coin)/2); }
-.coin { perspective: 700px; will-change: transform; }
+.coin { cursor: pointer; perspective: 700px; will-change: transform; }
 .coin-shadow { border-radius: 50%; background: #4a351a; opacity: .5; translate: 0 5px; filter: blur(4px); }
 .coin-body { position: absolute; inset: 0; transform-style: preserve-3d; will-change: transform; }
 [data-pick=wolse] > .coin-stage .coin-body { transform: rotateX(180deg); }
-[data-pick=same] > .coin-stage .coin-body { transform: rotateY(72deg); }
-[data-pick=same] > .coin-stage .coin-shadow { scale: .34 1; }
 .coin-face { position: absolute; inset: 0; width: 100%; height: 100%; backface-visibility: hidden; -webkit-backface-visibility: hidden; transform: translateZ(4px); }
 .coin-face.coin-wolse { transform: rotateX(180deg) translateZ(4px); }
 .coin-face text { font: 700 27px var(--serif); letter-spacing: -.04em; }
-.coin-face .coin-side { font: 700 15px var(--sans); }
-.coin-face .coin-rent { font: 700 31px var(--sans); letter-spacing: -.06em; transition: opacity .3s; }
-.coin-rent:is([data-long="4"],[data-long="5"]) { font-size: 25px !important; }
-.coin-rent:not([data-long="2"],[data-long="3"],[data-long="4"],[data-long="5"]) { font-size: 17px !important; }
-/* 뒷면이 비어 있는 동전. AI 답에는 월세가 없었다. */
-.coin-blank { opacity: 0; transition: opacity .2s; }
-.is-blank .coin-blank { opacity: 1; }
-.is-blank .coin-rent { opacity: 0; transition: none; }
-.coin-row.is-engraving > .coin-stage :is(.coin,.coin-shadow) { left: calc(50% - var(--coin)/2); transition: left .22s ease-out; }
-.coin-row.is-engraving > .coin-stage .coin-body { transform: rotateX(180deg); transition: transform .22s; }
-.coin-row.is-engraving > .coin-stage .coin-shadow { scale: 1; }
 .coin-body i { position: absolute; inset: 0; border-radius: 50%; background: #8c7440; }
 .coin-body i:nth-of-type(1) { transform: translateZ(-3px); } .coin-body i:nth-of-type(2) { transform: translateZ(-1.5px); }
 .coin-body i:nth-of-type(4) { transform: translateZ(1.5px); } .coin-body i:nth-of-type(5) { transform: translateZ(3px); }
-.contract-row .pay-mine { padding-right: 0; border: 0; color: var(--ink); font-size: 14px; letter-spacing: 0; }
-.contract-row .pay small,.pay-mine label { display: block; font-size: 13px; font-weight: 400; line-height: 1.4; letter-spacing: 0; color: var(--muted); }
-.pay-mine .amount-field { position: relative; display: block; width: 100%; max-width: 250px; margin-inline: auto; }
-.rent-page .pay-mine input { width: 100%; height: 46px; min-height: 46px; margin: 0; padding: 0 34px 0 8px; border: 2px dashed #8f6b22; border-radius: 6px; background: #fff8e6; color: var(--ink); font-size: 26px; font-weight: 700; letter-spacing: -.045em; text-align: right; font-variant-numeric: tabular-nums; }
-.rent-page .pay-mine input:focus { border-style: solid; outline: 2px solid var(--stamp); outline-offset: 0; }
-.rent-page .pay-mine .amount-field > span { position: absolute; right: 11px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 16px; }
 .rent-page .rent-help:not(.is-error) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.rent-page .rent-help.is-error { margin-top: 10px; font-size: 14px; color: var(--loss); font-weight: 700; text-align: right; }
-.contract-row.coin-row .pay { min-height: 0; padding: 2px 0 0; border: 0; text-align: center; font-size: clamp(22px,2.4vw,32px); }
-.coin-piles { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; }
-.contract-row .coin-pile { display: flex; justify-content: center; min-height: 22px; margin: 2px var(--paper-inset) 0; padding: 0 0 8px 7px; border-bottom: 1px solid #d8cfba; }
-.coin-pile i { width: 20px; height: 20px; margin-left: -7px; border: 3px solid #b9bbb5; border-radius: 50%; background: #e2bd66; box-shadow: 0 0 0 1px #7d807a, 1px 2px 2px #4a351a40; animation: pile .22s ease-out; }
-.coin-pile[data-side=wolse] i { border-color: #d3aa52; background: #dfe1dc; box-shadow: 0 0 0 1px #8f6b22, 1px 2px 2px #4a351a40; }
-@keyframes pile { from { transform: translateY(-9px) scale(1.25); opacity: 0; } }
-.toss { display: grid; grid-template-columns: minmax(0,1.6fr) minmax(0,1fr) auto; gap: 4px 16px; margin-top: 14px; }
+.rent-page .rent-help.is-error { margin-top: 10px; font-size: 14px; color: var(--loss); font-weight: 700; }
+.toss { display: flex; flex-wrap: wrap; gap: 0 18px; }
 .toss[hidden] { display: none; }
-.toss > * { margin: 0; min-height: 52px; }
-.toss .primary { font-size: 20px; }
-.toss .primary span { margin-left: 4px; font-size: 15px; font-weight: 400; font-variant-numeric: tabular-nums; }
-.toss .secondary { display: grid; place-items: center; padding: 0 8px; border: 1px solid var(--green); border-radius: 10px; background: var(--field); color: var(--green); font-weight: 700; text-align: center; text-decoration: none; }
-.toss .toss-more { min-height: 44px; padding: 0; border: 0; background: none; color: var(--green); font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
-.toss .toss-more:disabled { color: var(--muted); font-weight: 400; text-decoration: none; opacity: 1; cursor: default; }
+.toss .toss-more { min-height: 44px; margin: 0; padding: 0; border: 0; background: none; color: var(--green); font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
 .rent-page .coin-reason { margin-top: 4px; font-size: 16px; line-height: 1.5; color: var(--ink); }
 .rent-page .coin-reason:empty { display: none; }
 .rent-page .coin-note { margin-top: 6px; padding: 8px 12px; border: 1px dashed var(--stamp); border-radius: 8px; font-size: 14px; }
@@ -118,20 +121,24 @@
 #my-form button { min-height: 46px; margin: 0; padding-inline: 22px; border-radius: 10px; }
 .rent-page .my-result { margin-top: 10px; font-size: 18px; font-weight: 700; color: var(--ink); }
 .rent-page .my-result:empty { display: none; }
-@media (prefers-reduced-motion: reduce) { .coin-pile i { animation: none; } .coin-rent,.coin-blank,.coin-row.is-engraving > .coin-stage * { transition: none !important; } }
-/* 9주 동안의 AI 답. 빈 동전 하나가 답 하나다. */
-.rent-page main > .silence { margin-top: 22px; }
-.silence h2 { font-family: var(--serif); font-size: 25px; line-height: 1.35; }
-.rent-page .silence > p { margin-top: 6px; font-size: 16px; line-height: 1.6; }
-.rent-page .silence > .small { font-size: 13px; }
-.silence-weeks { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 16px 18px; margin: 14px 0 0; padding: 0; list-style: none; }
-.silence-weeks li { display: flex; flex-direction: column; justify-content: space-between; gap: 6px; padding: 0; border: 0; font-size: 13px; color: var(--muted); }
-.blank-coins { display: grid; grid-template-columns: repeat(4,26px); gap: 5px; min-height: 57px; align-content: start; }
-.blank-coins i { width: 26px; height: 26px; border: 4px solid #d3aa52; border-radius: 50%; background: #dfe1dc; box-shadow: 0 0 0 1px #8f6b22; }
-.blank-coins i.is-said { background: var(--ink); }
-.silence .links a { display: inline-flex; align-items: center; min-height: 44px; }
-.silence-mine { color: var(--ink) !important; font-weight: 700; }
-.my-coin { display: grid; place-items: center; width: 60px; height: 60px; border: 6px solid #d3aa52; border-radius: 50%; background: #dfe1dc; box-shadow: 0 0 0 1px #8f6b22, 2px 4px 5px #4a351a40; color: #30342f; font-size: 14px; letter-spacing: -.06em; }
+@media (prefers-reduced-motion: reduce) { .said,.seal-fss { animation: none !important; } }
+/* 최근 9주 AI 금리와 공시 계산의 결과가 같은 비율 */
+.rent-page main > .facts { margin-top: 24px; }
+.facts h2 { font-family: var(--serif); font-size: 25px; line-height: 1.35; text-wrap: balance; }
+.rent-page .facts > p { margin-top: 6px; font-size: 16px; line-height: 1.6; }
+.rent-page .facts > .small { font-size: 14px; }
+.rent-page .facts > .facts-key { margin-top: 14px; font-size: 14px; font-weight: 700; }
+.facts .nowrap { white-space: nowrap; }
+.facts-list { margin: 4px 0 0; padding: 0; list-style: none; }
+.facts-list li { display: grid; grid-template-columns: 170px minmax(0,1fr) 104px; align-items: center; gap: 0 14px; min-height: 40px; padding: 0; border: 0; font-size: 16px; }
+.facts-bar { position: relative; height: 22px; background: #e8e0cd; }
+.facts-bar::before { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--share); background: var(--green); transition: width .25s ease-out; }
+.facts-bar::after { content: ""; position: absolute; top: -10px; bottom: -10px; left: 50%; border-left: 2px dashed var(--ink); }
+.facts-coin .facts-bar::before { background: #d3aa52; }
+.facts-list li:first-child .facts-bar::before { background: var(--loss); }
+.facts-count { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }
+.facts-count b { font-size: 1.25em; color: var(--ink); }
+.facts .links a { display: inline-flex; align-items: center; min-height: 44px; }
 .rent-ruler { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; margin-top: 18px; }
 .rent-ruler label { font-size: 14px; color: var(--muted); }
 .rent-ruler label[hidden] { display: none; }
@@ -188,8 +195,12 @@
   .is-inviting .sign .stamp { animation: none; }
 }
 .years { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: center; gap: 2px 20px; margin-top: 8px; }
-.contract-story .year-hint { grid-column: 1 / -1; min-height: 1.5em; text-align: center; color: var(--muted); font-size: 14px; }
-.year-track { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr) auto; align-items: center; gap: 0 12px; min-height: 22px; margin-bottom: 4px; }
+.year-steps { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 10px; }
+.year-steps[hidden] { display: none; }
+.year-steps button { min-height: 44px; margin: 0; padding: 0 16px; border: 1px solid #b0805f; border-radius: 8px; background: #fbf3e0; color: var(--ink); font-size: 16px; font-weight: 700; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.year-steps button:disabled { opacity: .45; }
+.contract-story .year-hint { margin: 0; text-align: center; color: var(--muted); font-size: 14px; }
+.year-track { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr) auto; align-items: center; gap: 0 12px; min-height: 44px; cursor: pointer; touch-action: pan-y; }
 .year-track[hidden] { display: none; }
 .year-months { display: flex; justify-content: space-between; }
 .year-months i { flex: 0 1 15px; aspect-ratio: 1; border: 1.5px solid #b9a888; border-radius: 50%; transition: transform .18s; }

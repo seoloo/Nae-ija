@@ -7,6 +7,7 @@ from web import discover, genrank, history
 
 @pytest.fixture(autouse=True)
 def isolated_catalog(monkeypatch, tmp_path):
+    monkeypatch.delenv("FSS_API_KEY", raising=False)
     monkeypatch.setattr(discover, "FILE", tmp_path / "catalog.json")
     monkeypatch.setattr(history, "FILE", tmp_path / "loan_history.json")
     monkeypatch.setattr(genrank, "_cached", None)

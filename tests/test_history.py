@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from pipeline import history as pipe
 from web import fss, genrank, history
-from web.app import app, engraved
+from web.app import app
 from web.claims import BY_KEY
 from web.fss import Disclosure, Listing
 
@@ -26,6 +26,7 @@ SAID = [history.Said("2026-12-27", NH, "가", D("3.65"), "최저금리"),
 def fake(monkeypatch, tmp_path):
     monkeypatch.setattr(history, "FILE", tmp_path / "loan_history.json")
     monkeypatch.setattr(fss, "lookup", lambda claim: Disclosure("202612", D("4.58"), D("5.04"), floor=D("3.60")))
+    monkeypatch.setattr(fss, "loan_averages", lambda: {NH: D("4.58"), "0010001": D("4.00")})
     monkeypatch.setattr(genrank, "get_catalog", lambda: CATALOG)
 
 
@@ -39,48 +40,62 @@ def test_each_answer_is_counted_against_my_rent():
     assert "1월 4일 월요일" in text and "섞여 있어" in text
 
 
-def test_coins_are_the_answers_in_the_first_html():
+def test_game_starts_without_showing_the_result():
     pipe.write(SAID, history.FILE)
     text = client.get("/").text
-    row = text.split('id="coin-row"')[1].split('data-row="fss"')[0]
-    for part in ('data-pick="jeonse"', "최저금리 <strong>3.65%</strong>", "가, 12월 27일 주", "608,333원", NONGHYUP.source):
-        assert part in row, part
-    piles = [part.split("</p>")[0].count("<i>") for part in row.split('class="coin-pile"')[1:]]
-    assert piles == [2, 1]
-    assert "AI 답이 갈립니다" in text and 'data-row="ai"' not in text and "답이 뒤집힙니다" not in text.split('id="story"')[1].split("</section>")[0]
-    assert "AI 답이 갈리는 월세 <strong>608,333원 ~ 798,333원</strong>" in text
-    # 던지는 버튼은 스크립트가 있을 때만 보인다.
-    assert 'id="toss" hidden' in text and 'id="my-form" hidden' in text
+    story = text.split('id="story"')[1].split("</section>")[0]
+    assert 'data-step="ready"' in story and 'id="coin-row" data-pick="none"' in story and 'id="said-row" data-pick="none"' in story
+    assert "3번 중 0번 진행" in story and 'data-row="ai"' not in story and NONGHYUP.source in story and "763,333원" in story
+    assert "AI가 동전보다 잘 맞힐까?</h1>" in text and "동전을 던지면 AI 답변과 공시 계산 결과가 나옵니다" in story
+    # 던지는 버튼은 스크립트가 있을 때만 보인다. 없으면 월세를 바꾸는 버튼과 답변별 비교를 쓴다.
+    assert 'id="toss-one" hidden' in text and 'id="toss" hidden' in text and 'id="my-form" hidden' in text
+    assert "이 월세로 비교" in text and 'href="#asked"' in story
+    assert "AI 답변의 결과가 갈리는 월세" not in story
     data = json.loads(text.split('id="visual-data">')[1].split("</script>")[0])
     assert [(c["interest"], c["rate"], c["week"]) for c in data["coins"]] == [
         (608_333, "3.65", "2026-12-27"), (608_333, "3.65", "2026-12-20"), (798_333, "4.79", "2026-12-20")]
 
 
-@pytest.mark.parametrize("rent,title,counts", [
-    (700_000, "AI 답이 갈립니다", (2, 1, 0)), (800_000, "AI 답이 모두 전세입니다", (3, 0, 0)),
-    (600_000, "AI 답이 모두 월세입니다", (0, 3, 0)), (608_333, "AI 답이 갈립니다", (0, 1, 2)), (798_333, "AI 답이 갈립니다", (2, 0, 1))])
-def test_tally_counts_answers(rent, title, counts):
+def test_ai_rates_of_every_bank_are_checked_against_the_disclosure():
+    """공시 이자는 763,333원. 월세 70만 원이면 월세가 덜 들고, 최저금리 답은 전세, 평균금리 답은 월세로 나온다."""
+    other = [replace(SAID[0], company="0010001", rate=D("3.90")), replace(SAID[0], company="unknown"), replace(SAID[0], week="2026-10-25")]
+    pipe.write(SAID + other, history.FILE)
+    rows = history.checked(CATALOG, fss.loan_averages(), 200_000_000)
+    assert len(rows) == 4 and {row.official for row in rows} == {763_333, 666_667}
+    assert history.hits(rows, 700_000) == {"최저금리": (1, 3), "평균금리": (1, 1)}
+    assert history.hits(rows, 900_000) == {"최저금리": (3, 3), "평균금리": (1, 1)}
+    # 공시로 계산한 이자가 월세와 같으면 같은 쪽으로 세지 않는다.
+    assert history.hits(rows, 763_333) == {"최저금리": (1, 3), "평균금리": (0, 1)}
+    text = client.get("/").text
+    part = text.split('id="facts"')[1].split("</section>")[0]
+    assert part.index("AI가 말한 최저금리") < part.index("AI가 말한 평균금리") and "은행 2곳" in part and "동전으로 정하면 평균 절반" in part
+    data = json.loads(text.split('id="visual-data">')[1].split("</script>")[0])
+    assert sorted(data["checked"])[0] == [608_333, 763_333, "최저금리"] and len(data["checked"]) == 4
+
+
+def test_page_works_without_the_list_of_averages(monkeypatch):
+    def down():
+        raise fss.Unavailable("test")
+    monkeypatch.setattr(fss, "loan_averages", down)
+    pipe.write(SAID, history.FILE)
+    text = client.get("/").text
+    assert 'id="facts"' not in text and 'id="toss-one"' in text and text.count('id="rent-range"') == 1
+    assert "AI 답변의 결과가 갈리는 월세 <strong>608,333원 ~ 798,333원</strong>" in text
+
+
+@pytest.mark.parametrize("rent,counts", [
+    (700_000, (2, 1, 0)), (800_000, (3, 0, 0)), (600_000, (0, 3, 0)), (608_333, (0, 1, 2)), (798_333, (2, 0, 1))])
+def test_tally_counts_answers(rent, counts):
     pipe.write(SAID, history.FILE)
     tally = history.tally(history.asked(NONGHYUP, CATALOG, 200_000_000, rent))
-    assert (tally.title, (tally.jeonse, tally.wolse, tally.same)) == (title, counts)
-
-
-def test_all_same_is_not_called_split():
-    pipe.write([SAID[0], SAID[2]], history.FILE)
-    rows = history.asked(NONGHYUP, CATALOG, 200_000_000, 608_333)
-    assert history.tally(rows).title == "전세와 월세가 같습니다" and history.reason(rows) == ""
-
-
-def test_even_answers_are_called_half():
-    pipe.write(SAID[:2], history.FILE)
-    assert history.tally(history.asked(NONGHYUP, CATALOG, 200_000_000, 700_000)).title == "AI 답이 반반입니다"
+    assert (tally.jeonse, tally.wolse, tally.same) == counts
 
 
 def test_reason_says_only_what_the_answers_show():
     def reason(said, rent=700_000):
         pipe.write(said, history.FILE)
         return history.reason(history.asked(NONGHYUP, CATALOG, 200_000_000, rent))
-    assert reason(SAID) == "전세가 나온 답은 모두 최저금리, 월세가 나온 답은 모두 평균금리를 말했습니다."
+    assert reason(SAID) == "전세가 나온 답변은 모두 최저금리, 월세가 나온 답변은 모두 평균금리를 말했습니다."
     mixed = "최저금리와 평균금리가 섞여 있고, 금리가 3.65%부터 4.79%까지 다릅니다."
     assert reason(SAID, 900_000) == reason(SAID, 608_333) == mixed
     average = [replace(SAID[0], label="평균금리", rate=D("4.10")), SAID[1]]
@@ -99,7 +114,9 @@ def test_home_starts_with_the_bank_whose_answers_split_most_evenly(monkeypatch):
         raise fss.Unavailable("test")
     monkeypatch.setattr(fss, "lookup", down)
     text = client.get("/").text
-    assert 'data-path="/jeonse/hana/' in text and "공시를 불러오지 못했습니다" in text and "AI 답이 반반입니다" in text
+    assert 'data-path="/jeonse/hana/' in text and "공시를 불러오지 못했습니다" in text
+    # 공시가 없으면 던지지 않고 AI 금리로 계산한 결과만 보여 준다.
+    assert 'id="toss-one"' not in text and 'data-row="ai"' in text and text.count('id="rent-range"') == 1
 
 
 COUNTS = [history.Counted("2026-12-20", 6, 6, 0), history.Counted("2026-12-27", 6, 5, 0), history.Counted("2026-10-25", 8, 8, 3)]
@@ -112,23 +129,20 @@ def test_answers_that_mention_rent_are_counted_in_the_body_only():
     assert pipe.count(said, "2026-12-27") == history.Counted("2026-12-27", 4, 2, 2)
 
 
-def test_first_screen_says_how_many_answers_left_rent_out():
+def test_answers_without_rent_are_counted():
     pipe.write(SAID, history.FILE, COUNTS)
     silence = history.silence("2026-12-27")
     # 9주보다 오래된 주는 세지 않는다.
     assert (silence.total, silence.rated, silence.rent, len(silence.weeks)) == (12, 11, 0, 2)
-    text = client.get("/").text
-    assert "AI 답 12개, 월세 비교는 0개" in text.split("<h1>")[1].split("</h1>")[0]
-    part = text.split('id="silence"')[1].split("</section>")[0]
-    assert "2주 동안 월세와 비교한 답은 없었습니다" in part and history.QUESTION in part and NONGHYUP.source in part
-    assert part.count("<i></i>") == 12 and "월세를 말한 답은 0개" in part
+    part = client.get("/").text.split('id="facts"')[1].split("</section>")[0]
+    assert "2주간 AI 답변 12개 중 월세를 말한 답변은 0개" in part and "질문에도 월세 내용은 없었습니다" in part
+    assert history.QUESTION in part and NONGHYUP.source in part
 
 
 def test_an_answer_that_mentions_rent_changes_the_sentence():
     pipe.write(SAID, history.FILE, [history.Counted("2026-12-27", 6, 5, 1)])
     text = client.get("/").text
-    assert "월세를 말한 답 1개" in text.split("<h1>")[1].split("</h1>")[0] and "월세와 비교한 답" not in text
-    assert "월세를 말한 답은 1개입니다" in text and "없었습니다" not in text.split('id="silence"')[1].split("</section>")[0]
+    assert "월세를 말한 답변은 1개입니다" in text and "질문에도 월세 내용은 없었습니다" not in text
 
 
 @pytest.mark.parametrize("counts", ["[]", '[{"week": "2026-12-27", "total": 2, "rated": 3, "rent": 0}]', '[{"week": "x"}]', '[{"week": "2026-12-27", "total": "6", "rated": 1, "rent": 0}]', "1"])
@@ -136,23 +150,17 @@ def test_missing_or_broken_counts_keep_the_page(counts):
     history.FILE.write_text(f'{{"answers": [], "counts": {counts}}}', encoding="utf-8")
     assert history.silence("2026-12-27") is None
     text = client.get("/").text
-    assert 'id="silence"' not in text and "AI가 말한 금리로 정해도 될까?</h1>" in text
+    assert "월세를 말한 답변은" not in text and 'id="story"' in text
 
 
-def test_rent_is_written_on_the_contract_and_belongs_to_the_form():
+def test_rent_field_belongs_to_the_form():
     pipe.write(SAID, history.FILE)
     text = client.get("/jeonse/nonghyup/200000000/700000").text
-    row = text.split('id="coin-row"')[1].split('data-row="fss"')[0]
-    assert text.count('name="rent"') == 1 and 'form="rent-form"' in row and 'value="700,000"' in row and ">70만</text>" in row
-    assert '<details class="input-area rent-terms">' in text and 'id="rent-form"' in text
+    row = text.split('class="play"')[1].split("</div>")[0]
+    assert text.count('name="rent"') == 1 and 'form="rent-form"' in row and 'value="700,000"' in row
+    assert '<details class="input-area rent-terms">' in text and 'id="rent-form"' in text and 'id="facts"' not in text
     wrong = client.get("/jeonse", params={"bank": "nonghyup", "loan": "200000000", "rent": "abc"})
     assert wrong.status_code == 422 and 'value="abc"' in wrong.text and '<details class="input-area rent-terms" open>' in wrong.text
-
-
-@pytest.mark.parametrize("rent,text", [(1, "1원"), (9_999, "9,999원"), (10_000, "1만"), (700_000, "70만"), (723_000, "72.3만"), (521_667, "521,667"),
-                                       (40_000_000, "4,000만"), (100_000_000, "1억")])
-def test_rent_engraved_on_the_coin(rent, text):
-    assert engraved(rent) == text
 
 
 def test_mixed_rate_note_only_when_kinds_differ():

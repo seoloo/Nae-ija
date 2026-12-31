@@ -224,6 +224,12 @@ def _products(kind: str, group: str) -> list[Product]:
         raise Unavailable("공시 응답 형식") from None
 
 
+def loan_averages() -> dict[str, Decimal]:
+    """은행 코드마다 전세대출 공시 평균금리. 권역 전체를 한 번에 조회하고 저장하지 않는다."""
+    return {p.company: p.found.low for kind, group in SOURCES if kind == "loan"
+            for p in _products(kind, group) if p.found}
+
+
 def lookup_all(loan: bool) -> Listing:
     """은행·저축은행 예적금 전체를 동시에 조회한다. loan이면 은행 전세대출도 조회한다."""
     sources = [s for s in SOURCES if loan or s[0] != "loan"]

@@ -140,14 +140,6 @@ class Tally:
     same: int
 
     @property
-    def title(self) -> str:
-        if self.same == self.total:
-            return "전세와 월세가 같습니다"
-        if self.total in (self.jeonse, self.wolse):
-            return f"AI 답이 모두 {'전세' if self.jeonse else '월세'}입니다"
-        return "AI 답이 반반입니다" if self.jeonse == self.wolse and self.jeonse else "AI 답이 갈립니다"
-
-    @property
     def split(self) -> int:
         """적은 쪽의 수. 클수록 고르게 갈린다."""
         return min(self.jeonse, self.wolse)
@@ -156,6 +148,37 @@ class Tally:
 def tally(rows: tuple[Asked, ...]) -> Tally:
     picks = [row.pick for row in rows]
     return Tally(len(rows), picks.count(jeonse.JEONSE), picks.count(jeonse.WOLSE), picks.count(jeonse.SAME))
+
+
+@dataclass(frozen=True)
+class Checked:
+    """AI가 말한 은행 금리 하나와, 그 은행의 공시 평균금리로 계산한 매달 이자."""
+    said: Said
+    interest: int
+    official: int
+
+
+def checked(catalog: genrank.Catalog, averages: dict[str, Decimal], loan: int) -> tuple[Checked, ...]:
+    """최근 9주 답변에 나온 은행 금리 전체. 공시 평균금리가 없는 은행은 뺀다."""
+    first = first_week(catalog.week)
+    return tuple(Checked(said, loan_interest(loan, said.rate, 1), loan_interest(loan, averages[said.company], 1))
+                 for said in read_file() if first <= said.week <= catalog.week and said.company in averages)
+
+
+def agrees(interest: int, official: int, rent: int) -> bool:
+    """두 이자를 월세와 비교한 결과가 같은 쪽인가. 공시 이자가 월세와 같으면 어느 쪽도 아니다."""
+    side = jeonse.pick(official, rent)
+    return side != jeonse.SAME and jeonse.pick(interest, rent) == side
+
+
+def hits(rows: tuple[Checked, ...], rent: int) -> dict[str, tuple[int, int]]:
+    """금리 종류마다 (공시로 계산한 결과와 같은 수, 전체 수)."""
+    found = {}
+    for label in reversed(LABELS):
+        same = [agrees(row.interest, row.official, rent) for row in rows if row.said.label == label]
+        if same:
+            found[label] = (sum(same), len(same))
+    return found
 
 
 def spread(rows: tuple[Asked, ...]) -> str:
@@ -174,5 +197,5 @@ def reason(rows: tuple[Asked, ...]) -> str:
     if all(row.pick != jeonse.SAME for row in rows) and all(len(labels) == 1 for labels in sides.values()):
         (first,), (second,) = sides.values()
         if first != second:
-            return f"전세가 나온 답은 모두 {first}, 월세가 나온 답은 모두 {second}를 말했습니다."
+            return f"전세가 나온 답변은 모두 {first}, 월세가 나온 답변은 모두 {second}를 말했습니다."
     return spread(rows)

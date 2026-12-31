@@ -1,4 +1,4 @@
-/* 휴대폰 화면(800px 이하). 첫 화면 순서: AI 답 집계, 내 월세, 동전, 던지기 버튼. */
+/* 휴대폰 화면(800px 이하). 첫 화면 순서: 내 월세, 던지기 버튼, 점수, 계약서 두 장. */
 .rent-page .fan-intro h1 { font-size: 30px; }
 .rent-page .fan-intro .moment { font-size: 14px; }
 .rent-terms summary { font-size: 15px; }
@@ -6,17 +6,31 @@
 .rent-page .rent-form { grid-template-columns: minmax(0,1fr) minmax(0,1.15fr); }
 .rent-page .rent-form label:first-child { grid-column: auto; }
 .rent-page .rent-form button { grid-column: 1 / -1; }
-.rent-page .visit-note { margin-bottom: 6px; padding-bottom: 6px; font-size: 13px; }
-.rent-page .pay-mine input { height: 44px; min-height: 44px; font-size: 19px; padding: 0 27px 0 4px; }
-.rent-page .pay-mine .amount-field > span { right: 8px; font-size: 14px; }
-.contract-row .pay small,.pay-mine label { font-size: 12px; }
-.rent-page .rent-help.is-error { margin-top: 6px; font-size: 12px; }
-.silence h2 { font-size: 21px; }
-.rent-page .silence > p { font-size: 15px; }
-.silence-weeks { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px 10px; }
-.silence-weeks .silence-mine { grid-column: 1 / -1; flex-direction: row; justify-content: flex-start; align-items: center; gap: 12px; }
-.blank-coins { grid-template-columns: repeat(4,22px); min-height: 49px; }
-.blank-coins i { width: 22px; height: 22px; border-width: 3.5px; }
+.rent-page .visit-note { font-size: 13px; }
+.play { grid-template-columns: minmax(0,1fr) minmax(0,1.05fr); justify-content: stretch; gap: 2px 10px; margin-top: 10px; }
+.play > label { grid-column: 1 / -1; font-size: 14px; }
+.rent-page .play input { height: 50px; min-height: 50px; padding: 0 32px 0 6px; font-size: 21px; }
+.rent-page .play .amount-field > span { right: 11px; font-size: 15px; }
+.play button { min-width: 0; min-height: 50px; padding-inline: 6px; font-size: 19px; }
+.rent-page .score-line { font-size: 18px; gap: 9px; }
+.score-line b { font-size: 30px; }
+.rent-page .score-text { font-size: 13px; }
+.rent-page .verdict { margin-top: 8px; font-size: 17px; }
+.after { gap: 10px; }
+.after .secondary { font-size: 15px; }
+.rent-page .said { min-height: 50px; padding: 3px 9px; font-size: 12px; }
+.said strong { font-size: 17px; }
+.said-spot,.seal-spot { height: 46px; }
+.seal-spot { width: 38px; height: 38px; }
+:is([data-step=ready],[data-step=air],[data-step=said]) .seal-spot { bottom: 15px; margin-left: 7px; }
+.facts h2 { font-size: 21px; }
+.rent-page .facts > p { font-size: 15px; }
+.rent-page .facts > .small { font-size: 13px; }
+.facts-list li { grid-template-columns: minmax(0,1fr) auto; gap: 0 10px; padding: 4px 0; font-size: 14px; }
+.facts-bar { grid-column: 1 / -1; grid-row: 2; height: 16px; }
+.facts-bar::after { top: -4px; bottom: -6px; }
+.year-steps { gap: 6px; }
+.year-steps button { padding: 0 10px; font-size: 15px; }
 .rent-page .rent-form button { padding-inline: 8px; }
 .contract-story { --gutter: 12px; --seal-size: 46px; --paper-inset: 10px; margin-top: 10px !important; padding: 12px 12px 4px; border-radius: 18px; }
 .rent-page .answer-title { font-size: 28px; }
@@ -37,15 +51,8 @@
 .seal small { font-size: 9px; }
 .rent-ruler { margin-top: 8px; }
 .contract-row.coin-row { --coin: 96px; padding-bottom: 6px; }
-.contract-row.coin-row .pay { font-size: 20px; padding: 0; }
 .coin-stage { height: calc(var(--coin) + 6px); }
 .coin,.coin-shadow,.coin-spot { top: 2px; }
-.contract-row .coin-pile { min-height: 18px; padding-bottom: 6px; }
-.coin-pile i { width: 16px; height: 16px; border-width: 2.5px; margin-left: -6px; }
-.toss { grid-template-columns: minmax(0,1.6fr) minmax(0,1fr); margin-top: 10px; gap: 0 10px; }
-.toss > * { min-height: 48px; }
-.toss .primary { font-size: 18px; }
-.rent-page .coin-reason { margin-top: 0; font-size: 14px; }
 .my-steps { grid-template-columns: minmax(0,1fr); }
 .rent-now { font-size: 17px; }
 .rent-page .band-text { font-size: 12px; }
@@ -62,7 +69,7 @@
 .stamp { width: 20px; height: 37px; bottom: 3px; left: -2px; }
 .sign.is-pressed .stamp { transform: translate(calc(22px + var(--spot)/2 - 10px),calc(var(--spot)/-2 + 10px)) rotate(0); }
 .year-months i { flex-basis: 10px; }
-.year-track { gap: 0 6px; min-height: 18px; margin-bottom: 2px; }
+.year-track { gap: 0 6px; }
 .year-mark { font-size: 12px; }
 .years { grid-template-columns: minmax(0,1fr); gap: 3px; margin-top: 8px; }
 .contract-story .year-hint { font-size: 12px; }
@@ -100,14 +107,12 @@
   .rent-page .source-caption .claim-origin { font-size: 11px; }
 }
 @media (max-width: 374px) {
-  .rent-page .visit-note { font-size: 12px; gap: 0 6px; }
   .rent-page .finding-short strong { font-size: 13px; letter-spacing: -.055em; }
   .contract-story { --paper-inset: 8px; --seal-size: 39px; }
   .contract-row .pay { font-size: 16px; padding-right: 44px; }
   .sign { font-size: 14px; padding-inline: 8px 8px; }
 }
 @media (max-width: 519px) {
-  [data-digits="8"] .contract-row .pay { font-size: 14px; }
-  [data-digits="9"] .contract-row .pay { font-size: 12.5px; }
-  [data-digits] .contract-row.coin-row .pay { font-size: 16px; }
+  [data-digits="8"] :is(.contract-row .pay,.said strong) { font-size: 14px; }
+  [data-digits="9"] :is(.contract-row .pay,.said strong) { font-size: 12.5px; }
 }

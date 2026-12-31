@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -55,19 +56,6 @@ templates.env.filters["won"] = lambda n: f"{n:,}원"
 templates.env.filters["rate"] = lambda r: f"{r:.{max(2, -r.normalize().as_tuple().exponent)}f}%"
 templates.env.filters["kwon"] = korean_won
 
-
-def engraved(n: int) -> str:
-    """동전 뒷면에 새기는 월세. rent.js의 engraved()와 같다."""
-    if n < 10_000:
-        return f"{n:,}원"
-    if n % 100_000_000 == 0:
-        return f"{n // 100_000_000}억"
-    if n % 1_000 == 0:
-        return f"{n // 10_000:,}{f'.{n % 10_000 // 1_000}' if n % 10_000 else ''}만"
-    return f"{n:,}"
-
-
-templates.env.filters["engraved"] = engraved
 templates.env.globals.update(site=SITE, week=WEEK, kinds=KINDS, default_amount=DEFAULT_AMOUNT, default_rent=DEFAULT_RENT)
 
 
@@ -167,7 +155,8 @@ def _compare_page(request: Request, catalog: genrank.Catalog, claim: Claim, amou
 
 
 def _jeonse_page(request: Request, catalog: genrank.Catalog, row: week.Row, loan: int, rent: int, path: str,
-                 finding: dict | None = None, error: str = "", typed: tuple[str, str] | None = None, state: str = ""):
+                 finding: dict | None = None, error: str = "", typed: tuple[str, str] | None = None, state: str = "",
+                 checked: tuple[history.Checked, ...] = ()):
     claim, found = row.claim, row.found
     choice = jeonse.choose(claim.rate, found.low if found else None, loan, rent)
     asked = history.asked(claim, catalog, loan, rent)
@@ -192,6 +181,10 @@ def _jeonse_page(request: Request, catalog: genrank.Catalog, row: week.Row, loan
             "axis": (low, high),
             "asked": asked,
             "tally": history.tally(asked),
+            # AI 답과 공시가 모두 있어야 동전과 비교할 수 있다.
+            "game": bool(asked and found),
+            "checked": history.hits(checked, rent),
+            "checked_banks": len({item.said.company for item in checked}),
             "reason": history.reason(asked),
             # 월세가 이 사이면 AI 답이 전세와 월세로 갈린다.
             "band": ((min(said), max(said)) if min(said) != max(said) else None) if said else choice.band,
@@ -211,9 +204,11 @@ def _jeonse_page(request: Request, catalog: genrank.Catalog, row: week.Row, loan
                        "aiMonths": jeonse.by_month(claim.rate, loan),
                        "fssMonths": jeonse.by_month(found.low, loan) if found else None,
                        "slug": claim.slug, "week": catalog.week, "spread": history.spread(asked),
+                       "answers": [[item.interest, item.said.label] for item in asked],
+                       "checked": [[item.interest, item.official, item.said.label] for item in checked],
                        "rentMax": MAX_RENT, "rentError": RENT_ERROR,
                        "coins": [{"interest": item.interest, "rate": str(item.said.rate), "label": item.said.label,
-                                  "model": item.said.model, "week": item.said.week} for item in asked]},
+                                  "model": item.said.model, "week": item.said.week} for item in asked if found]},
             # 이 기기에 저장할 수 있는 값. 공시 금리와 공시로 계산한 이자는 약관상 넣지 않는다.
             "keep": {"kind": "loan", "slug": claim.slug, "name": claim.title, "amount": loan, "rate": str(claim.rate),
                      "label": claim.rate_label, "week": claim.week,
@@ -233,12 +228,21 @@ def _example_rent(row: week.Row, catalog: genrank.Catalog, loan: int) -> int:
     return jeonse.example_rent(min(rates), max(rates), loan) if len(rates) > 1 else jeonse.example_rent(row.claim.rate, None, loan)
 
 
+def _loan_averages() -> dict:
+    try:
+        return fss.loan_averages()
+    except fss.Unavailable:
+        return {}
+
+
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):
     """전세로 갈지 월세로 갈지. AI 답이 가장 고르게 갈린 은행을, 같으면 답이 뒤집히는 구간이 넓은 은행을 먼저 보여 준다."""
     catalog = genrank.get_catalog()
     loan = DEFAULT_AMOUNT["loan"]
-    items = week.rows(catalog, DEFAULT_AMOUNT, ("loan",))
+    with ThreadPoolExecutor(1) as pool:
+        averages = pool.submit(_loan_averages)
+        items = week.rows(catalog, DEFAULT_AMOUNT, ("loan",))
     compared = jeonse.banks(items, loan, DEFAULT_RENT)
     if not any(c.kind == "loan" for c in catalog.claims):
         return RedirectResponse(SAVING_HOME, status_code=303)
@@ -258,7 +262,8 @@ def home(request: Request):
         "flipped": sum(b.choice.flipped for b in compared),
         "axis": ends,
     }
-    return _jeonse_page(request, catalog, row, loan, rent, "/", finding)
+    return _jeonse_page(request, catalog, row, loan, rent, "/", finding,
+                        checked=history.checked(catalog, averages.result(), loan))
 
 
 @app.get("/jeonse")
