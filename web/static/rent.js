@@ -175,7 +175,7 @@ function drawCoins() {
 function showCoin() {
   const item = current();
   coinRow.dataset.pick = pick(item.interest);
-  $("#coin-said").replaceChildren(`GenRank AI 답 ${item.label} `, Object.assign(document.createElement("strong"), {textContent: rateText(item.rate)}));
+  $("#coin-said").replaceChildren(`GenRank AI ${item.label} `, Object.assign(document.createElement("strong"), {textContent: rateText(item.rate)}));
   $("#coin-week").textContent = `${item.model}, ${day(item.week)} 주`;
   $("#coin-pay").textContent = won(item.interest);
 }

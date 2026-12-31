@@ -30,7 +30,7 @@
 .contract-head span { margin-top: 2px; font-size: 12px; }
 .contract-row { padding-bottom: 6px; }
 .contract-row:last-child { padding-bottom: 10px; }
-.contract-row .row-label { margin-bottom: 2px; font-size: 12px; padding: 1px 6px; }
+.contract-row .row-label { margin-bottom: 2px; font-size: 12px; padding: 1px 6px; letter-spacing: -.035em; }
 .contract-row .pay { font-size: 18px; min-height: calc(var(--seal-size) + 5px); padding-block: 3px; padding-right: calc(var(--seal-size) + 6px); }
 .contract-row .seal { bottom: 11px; font-size: 15px; }
 .contract-row:last-child .seal { bottom: 15px; }

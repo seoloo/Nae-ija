@@ -80,7 +80,7 @@
     </div>
     {% if asked %}
     <div class="contract-row coin-row" id="coin-row" data-pick="{{ first.pick }}">
-      <p class="row-label"><a href="{{ claim.source }}" id="coin-source"><span id="coin-said">GenRank AI 답 {{ first.said.label }} <strong>{{ first.said.rate | rate }}</strong></span> <small id="coin-week">{{ first.said.model }}, {{ first.said.week[5:7] | int }}월 {{ first.said.week[8:] | int }}일 주</small></a></p>
+      <p class="row-label"><a href="{{ claim.source }}" id="coin-source"><span id="coin-said">GenRank AI {{ first.said.label }} <strong>{{ first.said.rate | rate }}</strong></span> <small id="coin-week">{{ first.said.model }}, {{ first.said.week[5:7] | int }}월 {{ first.said.week[8:] | int }}일 주</small></a></p>
       <div class="coin-stage" aria-hidden="true">
         <span class="coin-spot">전세</span><span class="coin-spot">월세</span>
         <span class="coin-shadow"></span>
@@ -94,7 +94,7 @@
     </div>
     {% else %}
     <div class="contract-row" data-row="ai" data-pick="{{ c.ai_pick }}">
-      <p class="row-label"><a href="{{ claim.source }}" aria-label="{{ ai_label }} {{ claim.rate | rate }}, GenRank {{ week }} 주 질문 보기">GenRank AI 답 {{ label }} <strong>{{ claim.rate | rate }}</strong> <small>{{ week }} 주</small></a></p>
+      <p class="row-label"><a href="{{ claim.source }}" aria-label="{{ ai_label }} {{ claim.rate | rate }}, GenRank {{ week }} 주 질문 보기">GenRank AI {{ label }} <strong>{{ claim.rate | rate }}</strong> <small>{{ week }} 주</small></a></p>
       <p class="pay pay-jeonse">{{ c.ai | won }}</p>
       {{ rent_field() }}
       <span class="seal seal-ai" aria-hidden="true"><span>AI</span><small>선택</small></span>
