@@ -46,7 +46,7 @@ def test_game_starts_without_showing_the_result():
     story = text.split('id="story"')[1].split("</section>")[0]
     assert 'data-step="ready"' in story and 'id="coin-row" data-pick="none"' in story and 'id="said-row" data-pick="none"' in story
     assert "3번 중 0번 진행" in story and 'data-row="ai"' not in story and NONGHYUP.source in story and "763,333원" in story
-    assert "AI가 동전보다 잘 맞힐까?</h1>" in text and "동전을 던지면 AI 답변과 공시 계산 결과가 나옵니다" in story
+    assert "AI가 동전보다 잘 맞힐까?</h1>" in text and "동전을 던지면 AI 답변이 공개됩니다" in story
     # 던지는 버튼은 스크립트가 있을 때만 보인다. 없으면 월세를 바꾸는 버튼과 답변별 비교를 쓴다.
     assert 'id="toss-one" hidden' in text and 'id="toss" hidden' in text and 'id="my-form" hidden' in text
     assert "이 월세로 비교" in text and 'href="#asked"' in story
@@ -68,9 +68,21 @@ def test_ai_rates_of_every_bank_are_checked_against_the_disclosure():
     assert history.hits(rows, 763_333) == {"최저금리": (1, 3), "평균금리": (0, 1)}
     text = client.get("/").text
     part = text.split('id="facts"')[1].split("</section>")[0]
-    assert part.index("AI가 말한 최저금리") < part.index("AI가 말한 평균금리") and "은행 2곳" in part and "동전으로 정하면 평균 절반" in part
+    assert part.index("AI가 말한 최저금리") < part.index("AI가 말한 평균금리") and "은행 2곳" in part
+    # 금리 종류마다 질문 링크와 측정 주가 있다.
+    assert part.count('class="facts-name" href="https://www.genrank.com/ko-kr/q/') == 2 and part.count("12월 27일 주까지") == 2
     data = json.loads(text.split('id="visual-data">')[1].split("</script>")[0])
     assert sorted(data["checked"])[0] == [608_333, 763_333, "최저금리"] and len(data["checked"]) == 4
+
+
+def test_counted_week_is_the_last_week_in_the_file(monkeypatch):
+    """새 측정 주가 먼저 나오고 기록 파일이 아직 이전 주이면, 집계에 들어간 주까지만 적는다."""
+    pipe.write(SAID, history.FILE)
+    newer = genrank.Catalog((replace(NONGHYUP, week="2027-01-03"),), "2027-01-03", "api")
+    monkeypatch.setattr(genrank, "get_catalog", lambda: newer)
+    part = client.get("/").text.split('id="facts"')[1].split("</section>")[0]
+    assert "12월 27일 주까지" in part and "2026-12-27 주까지" in part and "최근 2주 동안" in part
+    assert "1월 3일" not in part and "2027-01-03" not in part
 
 
 def test_page_works_without_the_list_of_averages(monkeypatch):

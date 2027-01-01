@@ -131,6 +131,9 @@
 .facts .nowrap { white-space: nowrap; }
 .facts-list { margin: 4px 0 0; padding: 0; list-style: none; }
 .facts-list li { display: grid; grid-template-columns: 170px minmax(0,1fr) 104px; align-items: center; gap: 0 14px; min-height: 40px; padding: 0; border: 0; font-size: 16px; }
+.facts-name { display: grid; align-content: center; min-height: 44px; }
+a.facts-name { color: var(--ink); text-decoration: none; }
+.facts-name small { color: var(--green); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
 .facts-bar { position: relative; height: 22px; background: #e8e0cd; }
 .facts-bar::before { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--share); background: var(--green); transition: width .25s ease-out; }
 .facts-bar::after { content: ""; position: absolute; top: -10px; bottom: -10px; left: 50%; border-left: 2px dashed var(--ink); }
@@ -235,12 +238,12 @@
 /* 답변마다 덜 드는 쪽 칸으로 옮긴다. 순서는 최근 주부터 그대로 둔다. */
 .asked-list { position: relative; grid-auto-flow: row dense; list-style: none; margin: 0 0 10px; padding: 0; }
 .asked-list::before { content: ""; position: absolute; top: 12px; bottom: 6px; left: 50%; border-left: 2px dashed #b9ad92; }
-.asked-list li { grid-column: 1; display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: baseline; gap: 0 10px; padding: 10px 0; border-bottom: 1px solid var(--rule); font-size: 14px; color: var(--muted); }
+.asked-list li { grid-column: 1; display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: baseline; gap: 0 10px; padding: 10px 0 0; border-bottom: 1px solid var(--rule); font-size: 14px; color: var(--muted); }
 .asked-list li[data-pick=wolse] { grid-column: 2; }
 .asked-list li[data-pick=same] { grid-column: 1 / -1; background: var(--paper); z-index: 1; }
 .asked-rate strong { font-size: 22px; letter-spacing: -.04em; color: var(--ink); font-variant-numeric: tabular-nums; }
 .asked-pay { font-variant-numeric: tabular-nums; color: var(--ink); }
-.asked-week { grid-column: 1 / -1; font-size: 13px; }
+.asked-week { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; min-height: 44px; font-size: 13px; color: var(--green); }
 .asked-pick { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .rent-page .links { display: flex; flex-wrap: wrap; gap: 0 18px; }
 .asked .links a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; font-size: 14px; }

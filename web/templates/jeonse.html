@@ -39,7 +39,7 @@
 <div class="fan-intro">
   {% if game %}
   <h1>전세·월세 중 매달 덜 드는 쪽,<br> AI가 동전보다 잘 맞힐까?</h1>
-  <p class="moment">내 월세를 넣고 동전을 던지면, 동전과 AI 답변이 각각 은행 공시 금리로 계산한 결과와 같은 횟수를 셉니다.</p>
+  <p class="moment">동전과 AI 답변을 금융감독원 공시와 비교합니다.</p>
   {% else %}
   <h1>전세일까 월세일까,<br class="mobile-break"> AI가 말한 금리로 정해도 될까?</h1>
   <p class="moment">집 계약 전, AI가 말한 전세대출 금리와 내 월세를 비교합니다.</p>
@@ -141,7 +141,7 @@
   </div>
 
   {% if game %}
-  <p class="verdict" id="verdict" role="status">동전을 던지면 AI 답변과 공시 계산 결과가 나옵니다.</p>
+  <p class="verdict" id="verdict" role="status">동전을 던지면 AI 답변이 공개됩니다.</p>
   <noscript><p>자바스크립트를 켜야 동전을 던질 수 있습니다. <a href="#asked">AI 답변별 비교 보기</a></p></noscript>
   <div class="after" id="after" hidden>
     <a class="secondary" href="#mine">내 대출금리로 비교</a>
@@ -167,22 +167,30 @@
   {% endif %}
 </section>
 
+<section class="actions" aria-label="다음 단계">
+  <button type="button" class="secondary" id="contract">계약 전날 알림</button>
+  <button type="button" class="secondary" id="save" hidden>내 기기에 저장</button>
+  <button type="button" class="secondary" id="share" data-path="{{ share_path }}" data-title="{{ claim.bank }} 전세대출과 월세 비교 | 내 이자">링크 공유</button>
+  <p class="feedback" id="feedback" role="status"></p>
+  <p class="save-note" id="save-note" role="status" hidden>저장하면 다음 방문 때 AI 금리가 바뀌었는지, 그 금리로 덜 드는 쪽이 바뀌었는지 확인할 수 있습니다. 이 기기에만 저장됩니다.</p>
+</section>
+
 {% if checked %}
 {% set main_label = checked | first %}
 <section class="facts" id="facts" aria-labelledby="facts-heading">
   <h2 id="facts-heading">AI가 말한 {{ main_label }}로는 <span class="nowrap">{{ checked[main_label][1] }}개 중 <span id="facts-same">{{ checked[main_label][0] }}</span>개가</span> 공시 계산과 같습니다</h2>
-  <p>전세대출 {{ c.loan | kwon }}, 월세 <span data-rent-kwon>{{ c.rent | kwon }}</span>을 기준으로 했습니다. 최근 {{ asked_weeks }}주 AI 답변에 나온 은행 {{ checked_banks }}곳의 전세대출 금리로 전세와 월세 중 매달 덜 드는 쪽을 정하고 공시 계산과 비교했습니다. 동전으로 정하면 평균 절반이 공시 계산과 같습니다.</p>
+  <p>전세대출 {{ c.loan | kwon }}, 월세 <span data-rent-kwon>{{ c.rent | kwon }}</span> 기준입니다. 최근 {{ checked_weeks }}주 동안 AI가 말한 은행 {{ checked_banks }}곳의 전세대출 금리로 매달 덜 드는 쪽을 정하고, 공시 계산과 비교했습니다.</p>
   <p class="facts-key">공시 계산과 결과가 같은 비율</p>
   <ul class="facts-list">
   {% for name, (same, total) in checked.items() %}
-    <li data-label="{{ name }}" style="--share:{{ (same / total * 100) | round(1) }}%"><span class="facts-name">AI가 말한 {{ name }}</span><span class="facts-bar" aria-hidden="true"></span><span class="facts-count">{{ total }}개 중 <b>{{ same }}</b>개</span></li>
+    <li data-label="{{ name }}" style="--share:{{ (same / total * 100) | round(1) }}%"><a class="facts-name" href="{{ claim.source }}">AI가 말한 {{ name }} <small>GenRank <span class="when">{{ checked_week[5:7] | int }}월 {{ checked_week[8:] | int }}일 주까지</span></small></a><span class="facts-bar" aria-hidden="true"></span><span class="facts-count">{{ total }}개 중 <b>{{ same }}</b>개</span></li>
   {% endfor %}
     <li class="facts-coin" style="--share:50%"><span class="facts-name">동전 던지기 평균</span><span class="facts-bar" aria-hidden="true"></span><span class="facts-count">절반</span></li>
   </ul>
   {{ rent_ruler(false) }}
-  <p class="small">월세를 바꾸면 막대의 비율을 다시 계산합니다. {% if "최저금리" in checked and "평균금리" in checked %}최저금리는 조건이 가장 좋은 사람에게 적용되는 금리라 공시 평균금리와 종류가 다릅니다. 최저금리로 계산하면 대출 이자가 작아져 전세가 덜 드는 결과가 나올 수 있습니다.{% endif %}</p>
+  {% if "최저금리" in checked and "평균금리" in checked %}<p class="small">최저금리는 조건이 가장 좋은 사람에게 적용되는 금리라 공시 평균금리와 종류가 다릅니다. 최저금리로 계산하면 이자가 적게 나와, 공시 계산과 달리 전세가 덜 드는 쪽으로 나올 수 있습니다.</p>{% endif %}
   {% if silence %}<p class="small">GenRank에 기록된 질문 "{{ question }}"의 {{ silence.weeks | length }}주간 AI 답변 {{ silence.total }}개 중 월세를 말한 답변은 {{ silence.rent }}개입니다.{% if not silence.rent %} 질문에도 월세 내용은 없었습니다.{% endif %}</p>{% endif %}
-  <p class="links"><a href="{{ claim.source }}">GenRank 질문 보기 · {{ catalog.week }} 주까지</a></p>
+  <p class="links"><a href="{{ claim.source }}">GenRank 질문 보기 · {{ checked_week }} 주까지</a></p>
 </section>
 {% endif %}
 
@@ -243,7 +251,7 @@
       <p class="term-count" id="note-text">{% if difference < 50000 %}오만 원권 한 장보다 적은 금액{% else %}오만 원권 <b>{{ difference // 50000 }}장</b>{% if difference % 50000 %} + {{ (difference % 50000) | won }}{% endif %}{% endif %}{% if bundle > 1 %} · 그림 1개는 {{ bundle }}장 묶음{% endif %}</p>
     </div>
     {% endif %}
-    <p class="year-assume">AI 금리는 {{ week }} 주 {{ label }} {{ claim.rate | rate }}입니다. 공시 평균금리 {{ found.low | rate }}가 2년 동안 유지된다고 가정한 금액입니다.</p>
+    <p class="year-assume">AI 금리는 <a href="{{ claim.source }}">GenRank {{ week }} 주</a> {{ label }} {{ claim.rate | rate }}입니다. 공시 평균금리 {{ found.low | rate }}가 2년 동안 유지된다고 가정한 금액입니다.</p>
     <p class="sr-only" id="year-status" role="status"></p>
   </div>
 </section>
@@ -264,7 +272,7 @@
     <li data-interest="{{ item.interest }}" data-pick="{{ item.pick }}">
       <span class="asked-rate"><strong>{{ item.said.rate | rate }}</strong> {{ item.said.label }}</span>
       <span class="asked-pay">매달 {{ item.interest | won }}</span>
-      <span class="asked-week">{{ item.said.model }}, <span class="when">{{ item.said.week[5:7] | int }}월 {{ item.said.week[8:] | int }}일 주</span></span>
+      <a class="asked-week" href="{{ claim.source }}">GenRank <span>{{ item.said.model }}, <span class="when">{{ item.said.week[5:7] | int }}월 {{ item.said.week[8:] | int }}일 주</span></span></a>
       <span class="asked-pick">{{ names[item.pick] if item.pick in names else "차이 없음" }}</span>
     </li>
   {% endfor %}
@@ -273,14 +281,6 @@
   <p class="links"><a href="{{ claim.source }}">GenRank 질문 보기</a>{% if claim.brand %}<a href="{{ claim.brand }}">GenRank {{ claim.bank }}</a>{% endif %}</p>
 </section>
 {% endif %}
-
-<section class="actions" aria-label="다음 단계">
-  <button type="button" class="secondary" id="contract">계약일 등록</button>
-  <button type="button" class="secondary" id="save" hidden>내 기기에 저장</button>
-  <button type="button" class="secondary" id="share" data-path="{{ share_path }}" data-title="{{ claim.bank }} 전세대출과 월세 비교 | 내 이자">링크 공유</button>
-  <p class="feedback" id="feedback" role="status"></p>
-  <p class="save-note" id="save-note" role="status" hidden>저장하면 다음 방문 때 AI 금리가 달라졌는지, 전세와 월세 중 덜 드는 쪽이 바뀌었는지 확인할 수 있습니다. 이 기기에만 저장됩니다.</p>
-</section>
 
 <section class="compare-more" aria-label="다른 방법으로 확인">
   <a class="check-link" href="/check">받은 AI 답변 붙여넣기 <span aria-hidden="true">›</span></a>
@@ -358,7 +358,7 @@
 </section>
 
 <dialog id="contract-dialog" aria-labelledby="contract-heading">
-  <h2 id="contract-heading">계약일 등록</h2>
+  <h2 id="contract-heading">계약 전날 알림</h2>
   <p>일정 파일에 계약 전날 저녁 8시 알림과 이 화면 주소를 함께 넣습니다. 캘린더 앱에 따라 알림은 직접 켜야 할 수 있습니다.</p>
   <form id="calendar-form">
     <label for="contract-date">계약일<input id="contract-date" name="contract-date" type="date" required></label>

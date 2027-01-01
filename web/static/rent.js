@@ -124,7 +124,7 @@ function resetGame() {
   const even = official() === "same";
   tossOne.disabled = even;
   verdict.textContent = even ? "공시 계산으로는 전세와 월세의 매달 비용이 같아 이 월세 금액은 비교하지 않습니다."
-    : "동전을 던지면 AI 답변과 공시 계산 결과가 나옵니다.";
+    : "동전을 던지면 AI 답변이 공개됩니다.";
   verdict.dataset.hit = "";
   drawScore();
 }
@@ -140,7 +140,7 @@ function drawScore() {
   $("#score-ai").textContent = hit.ai;
   $("#score-turn").textContent = `${coins.length}번 중 ${rounds.length}번 진행`;
   tossOne.textContent = all ? "처음부터 다시" : "동전 던지기";
-  $("#toss-all").hidden = all || tossOne.disabled;
+  $("#toss-all").hidden = all || tossOne.disabled || !rounds.length;
   $("#after").hidden = !all;
 }
 function showSaid(item) {

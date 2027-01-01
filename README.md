@@ -7,6 +7,33 @@
 - 서비스: https://nae-ija.vercel.app
 - GenRank.com 개발·영상 공모전 2027 개발 트랙 출품작
 
+## 실행 방법
+
+[uv](https://docs.astral.sh/uv/)가 필요합니다.
+
+```sh
+uv sync
+# .env.example을 .env로 복사한 뒤 GENRANK_API_KEY와 FSS_API_KEY 입력
+uv run --env-file .env uvicorn web.app:app --reload
+uv run pytest
+```
+
+금융감독원 인증키는 [금융상품한눈에](https://finlife.fss.or.kr/finlife/api/finlifeApiKey/list.do?menuNo=700034)에서 발급합니다. 키가 없으면 공시 금리 대신 안내 문구가 표시됩니다.
+
+## GenRank.com API
+
+| 용도 | 요청 |
+|---|---|
+| 이번 주 답변 | `GET https://www.genrank.com/api/v2/questions/results?slugs=financial-banks-transactional-general,financial-loans-transactional-general-2&language=ko` |
+| 주별 전세대출 답변 | `GET https://www.genrank.com/api/v2/questions/financial-loans-transactional-general-2/results?language=ko&week=YYYY-MM-DD` |
+
+- **인증:** 서버 환경 변수 `GENRANK_API_KEY`를 Bearer 토큰으로 사용
+- **이번 주 금리 갱신(자동):** 동일 측정 주의 스냅샷 재사용. 월요일(KST)부터 화면 요청 시 새 측정 주 확인, 금리 교체(기존 캐시는 최대 6시간 유지). 새 측정이 없으면 6시간 후, 요청 실패 시 15분 후 재시도(`web/genrank.py`)
+- **상품 목록, 최근 9주 기록 갱신(명령 실행):** `uv run --env-file .env python -m pipeline.catalog` 실행 후 `web/catalog.json`, `web/loan_history.json` 커밋
+- **저장 항목:** 상품 식별자, 금리, 금리 종류, 모델명, 측정 주, 은행명, 상품명, 회사 코드, 상품 코드, 권역, 주별 답변 수(전체, 금리 언급, 월세 언급). 답변 원문과 공시 금리 미저장
+- **추출:** 상품명과 금리가 같은 행에 있는 내용만 사용. 복수 금리, 금리 범위는 추정 없이 제외. 답변끼리 금리가 다르고 동률이면 해당 상품 제외
+- **실패 처리:** 이전 스냅샷을 갱신 전 기록으로 표시. 스냅샷이 없으면 2026-12-20 주 수동 확인 기록 표시
+
 ## 화면
 
 | 동전을 던진 결과 | 은행 전체 집계 | 전세 16개월째 | 예금, 우대조건 없음 | AI 답변 확인 |
@@ -15,32 +42,18 @@
 
 캡처의 은행, 상품, 금리는 가상 값입니다. 우대조건 전체 충족 시의 예금 화면은 [별도 캡처](web/static/readme-mobile-high.png)에 있습니다.
 
-### 디자인 기준
-
 | 항목 | 넓은 화면(801px 이상) | 휴대폰(800px 이하) |
 |---|---|---|
 | 스타일 파일 | `web/static/rent.css` | `rent.css`에 `web/static/rent-phone.css` 추가 적용 |
 | 제목, Noto Serif KR | 36px, 줄 간격 1.28 | 30px, 519px 이하 27px |
 | 내 월세 입력, Noto Sans KR | 26px, 높이 54px | 21px, 높이 50px |
 | 동전 지름 | 112px | 88px(519px 이하) |
-| 은행, 대출금 | 한 줄로 접힘, 선택 시 펼침 | 동일, 펼침 시 두 칸 배치 |
 | 집계 막대 | 이름, 막대, 개수를 한 줄에 배치 | 이름과 개수 아래에 막대 배치 |
 
+- **첫 화면 배치:** 360×800, 390×844에서 내 월세 입력칸, 던지기 버튼, 점수, 동전, AI 답변, 공시 계산을 스크롤 없이 확인. 결과 바로 아래에 계약 전날 알림, 기기 저장, 링크 공유 버튼
 - **색:** 배경 `#F9F6ED`, 결과와 조작 `#243C2D`, 불리한 이자 차이 `#8D402A`, 동전 테두리 `#E6C06A`와 `#D9DBD5`
-- **전세와 월세:** 두 선택지를 계약서 두 장으로 표시
-- **동전:** 앞면은 전세, 뒷면은 월세. 전세와 월세가 같은 확률로 나오며, 나온 쪽 계약서에 배치
-- **AI 답변 쪽지:** 답변의 금리와 매달 이자를 적어 덜 드는 쪽 계약서에 배치
-- **도장:** 적갈색 도장은 공시 평균금리, 빨간 도장은 은행에서 들은 내 금리로 계산한 결과 덜 드는 쪽
-- **결과 공개:** AI 답변과 공시 계산은 동전을 던진 후에만 표시
-- **월세 조정:** 막대 이동 시 은행 전체 집계 재계산
-- **2년 이자:** 도장 클릭 시 월 단위로 진행, AI 금리 대비 더 낸 금액만큼 오만 원권 제거. −, + 버튼과 24개월 표시로 월 이동, 이전 달 이동 시 지폐와 금액 동시 복원
-- **예금, 적금:** AI 금리로 계산한 이자만큼 지폐 자리를 배치하고, 공시 금리로 받지 못하는 금액은 빈 자리로 표시
-- **비교 눈금:** 전세대출은 원 단위, 예금과 적금은 금리 단위의 공통 눈금 사용
-- **글꼴 파일:** 필요한 글자만 담은 부분 글꼴 포함([SIL OFL 1.1](web/static/fonts/OFL.txt))
-- **점검 크기:** 360×800, 390×844, 768×1024, 1440×900. 가로 넘침, 콘솔 오류 미발생
-- **첫 화면 배치:** 360×800, 390×844에서 내 월세 입력칸, 던지기 버튼, 점수, 동전, AI 답변, 공시 계산을 스크롤 없이 확인
-- **조작:** 입력, 버튼 높이 44px 이상. 마우스, 터치, 키보드 지원. 움직임 센서가 있는 휴대폰은 위로 튕겨 던지기 가능
-- **접근성:** 본문 대비 4.5:1 이상, 움직임 줄이기 설정 지원, 결과 변경 시 화면 낭독기 안내. 자바스크립트 미사용 시 월세 변경과 AI 답변별 비교 제공
+- **점검:** 360×800, 390×844, 768×1024, 1440×900에서 가로 넘침, 콘솔 오류 미발생
+- **조작, 접근성:** 입력, 버튼 높이 44px 이상, 본문 대비 4.5:1 이상. 마우스, 터치, 키보드, 움직임 줄이기 설정, 화면 낭독기 지원. 자바스크립트 미사용 시 월세 변경과 AI 답변별 비교 제공
 
 ## 사용자와 사용 시점
 
@@ -56,6 +69,29 @@
 | 매주 월요일 이후 | 지난 방문 후 추가된 AI 답변 수, 지난번 월세로 돌아가는 링크, 저장한 비교의 금리 변화 확인 |
 
 예금 만기를 앞둔 사용자는 [`/deposit`](https://nae-ija.vercel.app/deposit)에서 우대조건 없이 받을 수 있는 금리인지 확인합니다.
+
+## 심사 기준별 확인 위치
+
+| 확인 항목 | 화면 | 코드 |
+|---|---|---|
+| 동전과 AI 비교 | 첫 화면의 "동전 던지기". 1회마다 실제 AI 답변 1개를 최근 순서로 공개, 동전과 AI 답변이 각각 공시 계산과 일치한 횟수 집계 | `web/static/rent.js`의 `throwOne`, `hits`, `tests/test_history.py` |
+| 은행 전체 집계 | 첫 화면의 "AI가 말한 최저금리로는 ○개 중 ○개가 공시 계산과 같습니다" | `web/history.py`의 `checked`, `hits`, `web/fss.py`의 `loan_averages` |
+| 월세를 말한 답변 수 | 위 집계 아래 문장 | `pipeline/history.py`의 `count`, `web/history.py`의 `silence` |
+| 내 금리로 정하기 | 첫 화면의 "은행에서 들은 내 금리로 정하기" | `web/static/rent.js` |
+| 답이 뒤집히는 구간 계산 | 첫 화면, `/jeonse/{은행}/{대출금}/{월세}` | `web/jeonse.py`, `tests/test_jeonse.py` |
+| 2년 누적 이자, 월 이동 | 첫 화면의 "전세 2년 이자 보기", "월세 2년 합계 보기", "− 한 달", "+ 한 달" 버튼 | `web/static/rent.js`의 `goMonth` |
+| AI 답변별 비교 | 첫 화면의 "9주간 AI 답변별 비교" | `web/history.py`, `tests/test_history.py` |
+| 금리 옆 GenRank 링크, 측정 주 | 첫 화면 AI 답변, 은행 전체 집계, AI 답변별 비교, 은행별 목록, `/deposit`, `/week`, `/check` | `web/templates/`, `web/claims.py` |
+| 계약 전날 알림, 기기 저장 | 첫 화면 결과 바로 아래 | `web/static/rent.js`, `saved.js` |
+| 주소별 제목, 설명, 공유 이미지 | `/jeonse/nonghyup/200000000/700000`, `/deposit/jeonbuk-123/10000000`. 이미지는 주소 앞에 `/share`, 뒤에 `.png` | `web/templates/base.html`, `web/share.py` |
+| 공시에 상품 없음 | [`/state/empty`](https://nae-ija.vercel.app/state/empty): "공시에서 확인 안 됨"과 사유 | `jeonse.html`, `compare.html` |
+| 응답 지연 | [`/state/slow`](https://nae-ija.vercel.app/state/slow): 2초 후 지연 안내, 재클릭 방지, 6초에 요청 중단 | `web/static/rent.js`, `fan.js`, `web/fss.py` |
+| 공시 조회 실패 | [`/state/error`](https://nae-ija.vercel.app/state/error): 재확인 링크, AI 금리 계산 결과 유지 | `web/fss.py`, `jeonse.html`, `compare.html` |
+| GenRank API 실패 | [`/state/old`](https://nae-ija.vercel.app/state/old): "새 AI 답변을 받지 못해 ○○ 주 답변으로 비교합니다" | `web/genrank.py` |
+| 붙여 넣은 글에 금리 없음 | "공시와 비교할 수 있는 금리를 찾지 못했습니다"와 입력 예시 | `check.html` |
+| 잘못된 금액, 월세, 주소 | 입력 범위 안내, 미등록 상품 안내 화면 | `web/app.py`, `missing.html` |
+
+`/state/` 주소는 실제 오류 화면과 동일한 템플릿으로 만든 예시이며, 검색 수집 대상에서 제외됩니다.
 
 ## 두 데이터를 결합해 확인한 내용
 
@@ -73,45 +109,20 @@ GenRank의 AI 답변과 금융감독원 공시를 함께 조회해야 산출되�
 
 AI 답변은 주 단위로 갱신되고 공시는 저장할 수 없어, 요청마다 계산해 첫 HTML에 포함합니다(`web/jeonse.py`, `web/week.py`).
 
-## 심사 기준별 확인 위치
+## 디자인 구성
 
-| 확인 항목 | 화면 | 코드 |
-|---|---|---|
-| 동전과 AI 비교 | 첫 화면의 "동전 던지기". 1회마다 실제 AI 답변 1개를 최근 순서로 공개, 동전과 AI 답변이 각각 공시 계산과 일치한 횟수 집계 | `web/static/rent.js`의 `throwOne`, `hits`, `tests/test_history.py` |
-| 은행 전체 집계 | 첫 화면의 "AI가 말한 최저금리로는 ○개 중 ○개가 공시 계산과 같습니다" | `web/history.py`의 `checked`, `hits`, `web/fss.py`의 `loan_averages` |
-| 월세를 말한 답변 수 | 위 집계 아래 문장 | `pipeline/history.py`의 `count`, `web/history.py`의 `silence` |
-| 내 금리로 정하기 | 첫 화면의 "은행에서 들은 내 금리로 정하기" | `web/static/rent.js` |
-| 답이 뒤집히는 구간 계산 | 첫 화면, `/jeonse/{은행}/{대출금}/{월세}` | `web/jeonse.py`, `tests/test_jeonse.py` |
-| 2년 누적 이자, 월 이동 | 첫 화면의 "전세 2년 이자 보기", "월세 2년 합계 보기", "− 한 달", "+ 한 달" 버튼 | `web/static/rent.js`의 `goMonth` |
-| AI 답변별 비교 | 첫 화면의 "9주간 AI 답변별 비교" | `web/history.py`, `tests/test_history.py` |
-| 금리 옆 GenRank 링크, 측정 주 | 첫 화면 금리 이름표, 은행별 목록, `/deposit`, `/week`, `/check` | `web/templates/`, `web/claims.py` |
-| 주소별 제목, 설명, 공유 이미지 | `/jeonse/nonghyup/200000000/700000`, `/deposit/jeonbuk-123/10000000`. 이미지는 주소 앞에 `/share`, 뒤에 `.png` | `web/templates/base.html`, `web/share.py` |
-| 공시에 상품 없음 | [`/state/empty`](https://nae-ija.vercel.app/state/empty): "공시에서 확인 안 됨"과 사유 | `jeonse.html`, `compare.html` |
-| 응답 지연 | [`/state/slow`](https://nae-ija.vercel.app/state/slow): 2초 후 지연 안내, 재클릭 방지, 6초에 요청 중단 | `web/static/rent.js`, `fan.js`, `web/fss.py` |
-| 공시 조회 실패 | [`/state/error`](https://nae-ija.vercel.app/state/error): 재확인 링크, AI 금리 계산 결과 유지 | `web/fss.py`, `jeonse.html`, `compare.html` |
-| GenRank API 실패 | [`/state/old`](https://nae-ija.vercel.app/state/old): "새 AI 답변을 받지 못해 ○○ 주 답변으로 비교합니다" | `web/genrank.py` |
-| 붙여 넣은 글에 금리 없음 | "공시와 비교할 수 있는 금리를 찾지 못했습니다"와 입력 예시 | `check.html` |
-| 잘못된 금액, 월세, 주소 | 입력 범위 안내, 미등록 상품 안내 화면 | `web/app.py`, `missing.html` |
+- **전세와 월세:** 두 선택지를 계약서 두 장으로 표시
+- **동전:** 앞면은 전세, 뒷면은 월세. 전세와 월세가 같은 확률로 나오며, 나온 쪽 계약서에 배치
+- **AI 답변 쪽지:** 답변의 금리와 매달 이자를 적어 덜 드는 쪽 계약서에 배치
+- **도장:** 적갈색 도장은 공시 평균금리, 빨간 도장은 은행에서 들은 내 금리로 계산한 결과 덜 드는 쪽
+- **결과 공개:** AI 답변과 공시 계산은 동전을 던진 후에만 표시
+- **월세 조정:** 막대 이동 시 은행 전체 집계 재계산
+- **2년 이자:** 도장 클릭 시 월 단위로 진행, AI 금리 대비 더 낸 금액만큼 오만 원권 제거. −, + 버튼과 24개월 표시로 월 이동, 이전 달 이동 시 지폐와 금액 동시 복원
+- **예금, 적금:** AI 금리로 계산한 이자만큼 지폐 자리를 배치하고, 공시 금리로 받지 못하는 금액은 빈 자리로 표시
+- **비교 눈금:** 전세대출은 원 단위, 예금과 적금은 금리 단위의 공통 눈금 사용
+- **글꼴 파일:** 필요한 글자만 담은 부분 글꼴 포함([SIL OFL 1.1](web/static/fonts/OFL.txt))
 
-`/state/` 주소는 실제 오류 화면과 동일한 템플릿으로 만든 예시이며, 검색 수집 대상에서 제외됩니다.
-
-## 구현 기능
-
-- 무작위 동전과 실제 AI 답변의 공시 계산 비교, 횟수별 점수 집계, 결과 공유
-- 최근 9주 AI 답변에 나온 은행 전체의 공시 비교
-- AI 답변별 전세, 월세 결과와 답변별 차이의 이유 표시
-- 은행에서 들은 내 금리로 전세와 월세 비교
-- 전세대출 이자와 월세의 월 단위 비교, 답이 뒤집히는 월세 구간, 전세와 월세가 같아지는 금리 계산
-- 2년 누적 이자의 월별 확인과 이전 달 이동, 공시 평균금리 유지 가정 표시
-- 예금, 적금, 전세대출의 1년 이자 비교, 공시 기본금리와 최고금리 시나리오 선택
-- 공시 우대조건 원문, 가입 대상, 가입 한도 표시
-- 이번 주 AI 답변에 나온 상품의 자동 탐색과 선택 목록 추가
-- AI 답변 붙여넣기 확인(`/check`), 이번 주 금리 전체 비교(`/week`), 직접 입력 계산기(`/calc`)
-- 은행 문의 문구 복사, 계약일과 만기일 일정 파일 생성
-- 회원가입 없는 기기 내 저장, 다음 방문 시 금리 변화 표시
-- 상품, 금액별 고유 주소와 공유 이미지(공시 값 제외), 사이트맵
-
-### AI 답변 확인
+## AI 답변 확인
 
 `/check`는 붙여 넣은 답변의 은행명, 상품명을 공시 상품과 연결해 금리와 1년 이자 차이를 계산합니다. 은행과 저축은행의 예금, 적금, 은행의 전세대출이 대상입니다.
 
@@ -119,57 +130,6 @@ AI 답변은 주 단위로 갱신되고 공시는 저장할 수 없어, 요청�
 - 일반 명칭 상품은 같은 줄이나 바로 위 제목 줄에 은행명이 있을 때만 연결
 - 전세대출은 은행명과 "전세"가 같은 줄에 있는 평균금리, 최저금리만 사용
 - 붙여 넣은 글과 조회한 공시 미저장
-
-## 예정 작업
-
-- 한 문장에 금리가 여러 개 있는 답변의 추출 규칙 보완
-- 주간 상품 목록과 AI 답변 기록의 자동 갱신
-- 서버리스 인스턴스 간 영속 캐시(Postgres), dbt 데이터 모델
-
-## 실행
-
-[uv](https://docs.astral.sh/uv/)가 필요합니다.
-
-```sh
-uv sync
-# .env.example을 .env로 복사한 뒤 GENRANK_API_KEY와 FSS_API_KEY 입력
-uv run --env-file .env uvicorn web.app:app --reload
-uv run pytest
-```
-
-금융감독원 인증키는 [금융상품한눈에](https://finlife.fss.or.kr/finlife/api/finlifeApiKey/list.do?menuNo=700034)에서 발급합니다. 키가 없으면 공시 금리 대신 안내 문구가 표시됩니다.
-
-### GenRank API
-
-| 용도 | 요청 |
-|---|---|
-| 이번 주 답변 | `GET /api/v2/questions/results?slugs=financial-banks-transactional-general,financial-loans-transactional-general-2&language=ko` |
-| 주별 전세대출 답변 | `GET /api/v2/questions/financial-loans-transactional-general-2/results?language=ko&week=YYYY-MM-DD` |
-
-- **인증:** 서버 환경 변수 `GENRANK_API_KEY`를 Bearer 토큰으로 사용
-- **추출:** 상품명과 금리가 같은 행에 있는 내용만 사용. 복수 금리, 금리 범위는 추정 없이 제외. 답변끼리 금리가 다르고 동률이면 해당 상품 제외
-- **선택 목록:** 등록 상품 11개(`web/claims.py`)와, 답변을 공시 상품에 연결해 찾은 상품으로 구성
-- **갱신:** 동일 측정 주의 스냅샷 재사용, 월요일(KST)부터 새 주 확인. 새 측정이 없으면 6시간 후, 요청 실패 시 15분 후 재시도
-- **저장 항목:** 상품 식별자, 금리, 금리 종류, 모델명, 측정 주, 은행명, 상품명, 회사 코드, 상품 코드, 권역. 답변 원문 미저장
-- **실패 처리:** 이전 스냅샷을 갱신 전 기록으로 표시. 스냅샷이 없으면 2026-12-20 주 수동 확인 기록 표시
-- **저장 위치:** 로컬은 `data/genrank-claims.json`. Vercel 임시 파일과 메모리 캐시는 인스턴스 종료 시 삭제
-
-### 주간 갱신
-
-새 측정 주가 나오면 아래 명령을 실행하고 두 파일을 커밋합니다.
-
-```sh
-uv run --env-file .env python -m pipeline.catalog
-```
-
-| 파일 | 내용 |
-|---|---|
-| `web/catalog.json` | 이번 주 답변에 나온 상품 목록 |
-| `web/loan_history.json` | 최근 9주의 전세대출 답변. 측정 주, 회사 코드, 모델명, 금리, 금리 종류. 주별 답 수, 금리를 숫자로 말한 답 수, 월세를 말한 답 수 |
-
-- 두 파일 모두 답변 원문과 공시 금리, 우대조건, 한도 제외
-- 이번 주 답변에 없는 이전 상품은 원래 측정 주로 보존해 주소 유지, 선택 목록에서는 제외
-- 측정 주가 파일보다 최신이면 서버가 직접 탐색. 최대 6초 대기 후 등록 상품만 우선 표시
 
 ## 구조
 
@@ -195,6 +155,12 @@ uv run --env-file .env python -m pipeline.catalog
 - **지폐 그림:** 금액이 크면 지폐 하나가 오만 원권 여러 장을 의미하며, 실제 장수와 잔액 별도 표시
 
 실제 금리는 개인 조건에 따라 다릅니다. 금융 상품을 추천하거나 중개하지 않습니다.
+
+## 예정 작업
+
+- 한 문장에 금리가 여러 개 있는 답변의 추출 규칙 보완
+- 상품 목록, 최근 9주 기록의 갱신 명령 실행과 커밋 자동화
+- 서버리스 인스턴스 간 영속 캐시(Postgres), dbt 데이터 모델
 
 ## 사용한 AI 도구
 

@@ -84,7 +84,7 @@
 .asked-sides,.asked-list { column-gap: 24px; }
 .rent-page .asked-side { font-size: 14px; }
 .asked-side strong { font-size: 24px; }
-.asked-list li { grid-template-columns: minmax(0,1fr); padding: 8px 0; font-size: 13px; }
+.asked-list li { grid-template-columns: minmax(0,1fr); padding: 8px 0 0; font-size: 13px; }
 .asked-rate strong { font-size: 20px; }
 .asked-week { font-size: 12px; }
 .rent-page .bank-axis { margin-left: 0; }
@@ -95,7 +95,7 @@
 @media (max-width: 519px) {
   .rent-page > main { padding-top: 6px; }
   .rent-page .fan-intro h1 { font-size: 27px; letter-spacing: -.05em; }
-  .rent-page .fan-intro .moment { font-size: 12px; }
+  .rent-page .fan-intro .moment { font-size: 14px; }
   .contract-story { --gutter: 10px; --seal-size: 40px; --paper-inset: 9px; padding-inline: 10px; }
   .rent-page .answer-title { font-size: 26px; }
   .rent-page .answer-text { flex-basis: 100%; justify-content: space-between; font-size: 13px; }

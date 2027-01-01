@@ -163,6 +163,8 @@ def _jeonse_page(request: Request, catalog: genrank.Catalog, row: week.Row, loan
     said = [item.interest for item in asked]
     pays = [choice.ai] + ([choice.fss] if found else []) + said
     low, high = jeonse.axis(pays, rent)
+    # 기록 파일은 새 측정 주보다 늦게 갱신될 수 있어, 집계에 실제로 들어간 마지막 주를 표시한다.
+    checked_week = max((item.said.week for item in checked), default="")
     own_path = f"/jeonse/{claim.slug}/{loan}/{rent}"
     current = catalog.origin == "api" and not catalog.stale
     return templates.TemplateResponse(
@@ -184,6 +186,8 @@ def _jeonse_page(request: Request, catalog: genrank.Catalog, row: week.Row, loan
             # AI 답과 공시가 모두 있어야 동전과 비교할 수 있다.
             "game": bool(asked and found),
             "checked": history.hits(checked, rent),
+            "checked_week": checked_week,
+            "checked_weeks": len({item.said.week for item in checked}),
             "checked_banks": len({item.said.company for item in checked}),
             "reason": history.reason(asked),
             # 월세가 이 사이면 AI 답이 전세와 월세로 갈린다.
